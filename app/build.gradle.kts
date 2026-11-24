@@ -5,6 +5,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
+// CI passes the run number so every build gets its own version (0.4.<run>).
+val buildNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "0").toInt()
+
 android {
     namespace = "com.mollydrop.app"
     compileSdk = 35
@@ -13,8 +16,9 @@ android {
         applicationId = "com.mollydrop.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 100 + buildNumber
+        versionName = "0.4.$buildNumber"
+        manifestPlaceholders["appLabel"] = "MollyDrop"
     }
 
     signingConfigs {
@@ -28,6 +32,12 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Installs next to the normal app as its own icon.
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+            manifestPlaceholders["appLabel"] = "MollyDrop Debug"
+        }
         release {
             isMinifyEnabled = false
             // Personal app: release is signed with the debug key so the APK installs directly.
@@ -43,6 +53,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

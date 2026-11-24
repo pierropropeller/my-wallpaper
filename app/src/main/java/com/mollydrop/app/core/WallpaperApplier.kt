@@ -36,6 +36,7 @@ object WallpaperApplier {
 
     fun applyIfNeeded(context: Context, force: Boolean = false): Result {
         Store.init(context)
+        Specials.purgeExpired(Today.effectiveDate(Store.state.value))
         val state = Store.state.value
         if (!force && !state.toggles.autoRotate) return Result.Skipped
         if (!state.toggles.applyHome && !state.toggles.applyLock) return Result.Skipped

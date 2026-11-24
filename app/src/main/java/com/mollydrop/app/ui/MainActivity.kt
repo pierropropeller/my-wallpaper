@@ -32,6 +32,7 @@ object Sub {
     const val NONE = ""
     const val NEW_SET = "set:"
     fun set(id: String) = "set:$id"
+    fun special(id: String?) = "special:${id.orEmpty()}"
     const val QUOTES = "quotes"
     const val COUNTDOWNS = "countdowns"
     const val PREVIEW = "preview"
@@ -60,11 +61,13 @@ private fun App() {
     val state by Store.state.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(0) }
     var sub by rememberSaveable { mutableStateOf(Sub.NONE) }
+    var wallPage by rememberSaveable { mutableStateOf(0) }
     val close = { sub = Sub.NONE }
     BackHandler(enabled = sub != Sub.NONE) { close() }
 
     when {
         sub.startsWith("set:") -> SetEditor(state, sub.removePrefix("set:").ifEmpty { null }, onDone = close)
+        sub.startsWith("special:") -> SpecialEditor(state, sub.removePrefix("special:").ifEmpty { null }, onDone = close)
         sub == Sub.QUOTES -> QuoteEditor(state, onDone = close)
         sub == Sub.COUNTDOWNS -> CountdownEditor(state, onDone = close)
         sub == Sub.PREVIEW -> PreviewScreen(state, onDone = close)
@@ -80,7 +83,11 @@ private fun App() {
         ) { pad ->
             Box(Modifier.fillMaxSize().padding(pad)) {
                 when (tab) {
-                    0 -> WallpaperTab(state, onEditSet = { id -> sub = if (id == null) Sub.NEW_SET else Sub.set(id) })
+                    0 -> WallpaperTab(
+                        state, page = wallPage, onPage = { wallPage = it },
+                        onEditSet = { id -> sub = if (id == null) Sub.NEW_SET else Sub.set(id) },
+                        onEditSpecial = { id -> sub = Sub.special(id) },
+                    )
                     1 -> ScreensaverTab(state, open = { sub = it })
                     else -> SettingsTab(state, openLog = { sub = Sub.LOG })
                 }

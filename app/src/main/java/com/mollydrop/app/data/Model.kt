@@ -39,6 +39,37 @@ data class WallSet(
     fun lockImage(): ImageSpec? = if (lockSameAsHome) home else lock
 }
 
+/** Where a special day's look for one mode comes from. */
+@Serializable
+enum class SpecialSource(val label: String) { SET("用現有套組"), UPLOAD("單獨上載"), SAME_AS_LIGHT("同淺色") }
+
+@Serializable
+data class SpecialLook(
+    val source: SpecialSource = SpecialSource.SET,
+    val setId: String? = null,
+    val home: ImageSpec? = null,
+    val lock: ImageSpec? = null,
+)
+
+/**
+ * A dated override of the weekly schedule (birthday, Christmas…).
+ * [year] null = every year; otherwise it happens once and is deleted after it has passed.
+ */
+@Serializable
+data class SpecialDay(
+    val id: String,
+    val name: String,
+    val month: Int,
+    val day: Int,
+    val year: Int? = null,
+    /** How many days in a row, starting at month/day. */
+    val days: Int = 1,
+    val light: SpecialLook = SpecialLook(),
+    val dark: SpecialLook = SpecialLook(source = SpecialSource.SAME_AS_LIGHT),
+) {
+    val yearly get() = year == null
+}
+
 /** Where the charging screensaver gets its background from. */
 @Serializable
 enum class SaverBg(val label: String) {
@@ -169,6 +200,8 @@ data class Toggles(
 data class AppState(
     val sets: List<WallSet> = emptyList(),
     val schedule: Schedule = Schedule(),
+    /** Special days; earlier in the list wins when two fall on the same date. */
+    val specials: List<SpecialDay> = emptyList(),
     val saver: SaverCfg = SaverCfg(),
     val clock: ClockCfg = ClockCfg(),
     val quote: QuoteCfg = QuoteCfg(),

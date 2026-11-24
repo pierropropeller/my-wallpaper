@@ -21,26 +21,39 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Build
-        run: ./gradlew --no-daemon assembleRelease
+      - name: Build release + debug
+        run: ./gradlew --no-daemon assembleRelease assembleDebug
 
-      - name: Rename APK
+      - name: Name the APKs
+        id: names
         run: |
+          VERSION="0.4.${GITHUB_RUN_NUMBER}"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           mkdir -p out
-          cp app/build/outputs/apk/release/app-release.apk out/MollyDrop.apk
+          cp app/build/outputs/apk/release/app-release.apk "out/mollydrop-$VERSION-release.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "out/mollydrop-$VERSION-debug.apk"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: MollyDrop-apk
-          path: out/MollyDrop.apk
+          name: mollydrop-${{ steps.names.outputs.version }}
+          path: out/*.apk
 
-      # A rolling "latest" release so the APK can be downloaded straight from the phone.
-      - name: Publish latest release
+      # One release per build, so every version stays downloadable from the phone.
+      - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.names.outputs.version }}
         run: |
-          gh release delete latest --yes --cleanup-tag || true
-          gh release create latest out/MollyDrop.apk \
-            --title "MollyDrop (latest build)" \
-            --notes "Built from ${GITHUB_SHA::7}. Download MollyDrop.apk on your phone and install." \
+          cat > notes.md <<NOTES
+          Built from \`${GITHUB_REF_NAME}\` @ ${GITHUB_SHA::7}.
+
+          - **mollydrop-$VERSION-release.apk**: the one to install day to day.
+          - **mollydrop-$VERSION-debug.apk**: debug build, installs side by side as a separate app (MollyDrop Debug).
+
+          Both are signed with fixed keys, so a newer build installs over the old one.
+          NOTES
+          gh release create "v$VERSION" out/*.apk \
+            --title "MollyDrop $VERSION" \
+            --notes-file notes.md \
+            --target "$GITHUB_SHA" \
             --prerelease

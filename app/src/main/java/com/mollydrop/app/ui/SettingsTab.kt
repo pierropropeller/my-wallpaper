@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mollydrop.app.BuildConfig
 import com.mollydrop.app.MollyApp
 import com.mollydrop.app.core.RotateWorker
 import com.mollydrop.app.core.WallpaperApplier
@@ -113,7 +114,7 @@ fun SettingsTab(state: AppState, openLog: () -> Unit) {
             ClickRow("查看紀錄", "最近 50 筆", openLog)
         }
         Text(
-            "MollyDrop v0.3" + (Store.lastAppliedAt?.let { " · 上次換圖 $it" } ?: ""),
+            "MollyDrop v${BuildConfig.VERSION_NAME}" + (Store.lastAppliedAt?.let { " · 上次換圖 $it" } ?: ""),
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 20.dp),
         )

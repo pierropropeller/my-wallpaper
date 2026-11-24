@@ -187,7 +187,8 @@ fun ScreensaverTab(state: AppState, open: (String) -> Unit) {
             val c = state.countdown
             CardHeader(c.title, c.enabled) { v -> Store.update { it.copy(countdown = it.countdown.copy(enabled = v)) } }
             if (c.enabled) {
-                val stats = remember(c, state.hkHolidays) { runCatching { WorkDays.compute(c, state) }.getOrNull() }
+                val now = rememberNow()
+                val stats = remember(c, state.hkHolidays, now) { runCatching { WorkDays.compute(c, state, now) }.getOrNull() }
                 if (stats == null) {
                     Text("還沒設定上班日期。", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {

@@ -92,7 +92,8 @@ fun CountdownEditor(state: AppState, onDone: () -> Unit) {
     var pickFor by remember { mutableStateOf<String?>(null) } // "start" | "end" | "extra"
     var showHolidays by remember { mutableStateOf(false) }
     var downloading by remember { mutableStateOf(false) }
-    val stats = remember(c, state.hkHolidays) { runCatching { WorkDays.compute(c, state) }.getOrNull() }
+    val now = rememberNow()
+    val stats = remember(c, state.hkHolidays, now) { runCatching { WorkDays.compute(c, state, now) }.getOrNull() }
 
     Scaffold(
         topBar = {

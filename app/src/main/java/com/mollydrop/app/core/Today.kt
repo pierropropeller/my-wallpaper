@@ -28,10 +28,14 @@ object Today {
     fun dayIndex(state: AppState, now: LocalDateTime = LocalDateTime.now()): Int =
         effectiveDate(state, now).dayOfWeek.value - 1
 
-    fun currentSet(state: AppState, now: LocalDateTime = LocalDateTime.now()): WallSet? {
-        val dark = useDark(state)
-        return state.set(state.schedule.forMode(dark)[dayIndex(state, now)])
+    /** The set for a given date: a special day wins over the weekly schedule. */
+    fun setFor(state: AppState, date: LocalDate, dark: Boolean): WallSet? {
+        Specials.on(state, date)?.let { sp -> Specials.asSet(state, sp, dark)?.let { return it } }
+        return state.set(state.schedule.forMode(dark)[date.dayOfWeek.value - 1])
     }
+
+    fun currentSet(state: AppState, now: LocalDateTime = LocalDateTime.now()): WallSet? =
+        setFor(state, effectiveDate(state, now), useDark(state))
 
     fun screensaverBackground(state: AppState): ImageSpec? = when (state.saver.bg) {
         SaverBg.LOCK -> currentSet(state)?.let { it.lockImage() ?: it.home }

@@ -52,42 +52,61 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mollydrop.app.core.RotateWorker
+import com.mollydrop.app.core.Specials
 import com.mollydrop.app.core.Today
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material3.IconButton
+import java.time.LocalDate
 import com.mollydrop.app.data.AppState
 import com.mollydrop.app.data.Store
 
+private fun LocalDate.md() = "$monthValue/$dayOfMonth"
+
 @Composable
-fun WallpaperTab(state: AppState, onEditSet: (String?) -> Unit) {
+fun WallpaperTab(
+    state: AppState,
+    page: Int,
+    onPage: (Int) -> Unit,
+    onEditSet: (String?) -> Unit,
+    onEditSpecial: (String?) -> Unit,
+) {
     val context = LocalContext.current
-    val systemDark = Today.useDark(state)
-    var dark by rememberSaveable { mutableStateOf(systemDark) }
+    // The list shows the light or dark schedule following the round theme button.
+    val dark = LocalThemeToggle.current.dark
+    val now = rememberNow()
+    val today = Today.effectiveDate(state, now)
+    var weekOffset by rememberSaveable { mutableStateOf(0) }
     var pickDay by rememberSaveable { mutableStateOf(-1) }
     var dragFrom by remember { mutableStateOf(-1) }
     var dragDy by remember { mutableStateOf(0f) }
     var rowH by remember { mutableStateOf(1) }
     val haptic = LocalHapticFeedback.current
-    val todayIdx = Today.dayIndex(state)
-    val todaySet = Today.currentSet(state)
+    val monday = today.minusDays(today.dayOfWeek.value - 1L).plusWeeks(weekOffset.toLong())
 
     LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-        item {
-            ScreenTitle(
-                "壁紙",
-                "今天是${Today.dayNames[todayIdx]} · 系統目前是${if (systemDark) "深色" else "淺色"}" +
-                    (todaySet?.let { "，套用「${it.name}」" } ?: "，今天沒有指定套組"),
-            )
-        }
+        item { ScreenTitle("壁紙") }
         item {
             Segmented(
-                options = listOf(false, true), selected = dark,
-                label = { if (it) "深色模式" else "淺色模式" }, onSelect = { dark = it },
+                options = listOf(0, 1), selected = page,
+                label = { if (it == 0) "每週排程" else "特別日子" }, onSelect = onPage,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
             )
         }
+        if (page == 1) {
+            item { SpecialList(state, dark, today, onEditSpecial) }
+            return@LazyColumn
+        }
         item {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.Bottom) {
-                Text("本週排程", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                Text("點一下換套組 · 長按拖動對調", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 20.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { weekOffset-- }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "上一週") }
+                Text(
+                    (if (weekOffset == 0) "本週 " else "") + "${monday.md()} – ${monday.plusDays(6).md()}",
+                    fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clickable(enabled = weekOffset != 0) { weekOffset = 0 },
+                )
+                IconButton(onClick = { weekOffset++ }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "下一週") }
+                Spacer(Modifier.weight(1f))
+                Text("長按拖動對調", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         item {
@@ -96,8 +115,12 @@ fun WallpaperTab(state: AppState, onEditSet: (String?) -> Unit) {
                 fun targetOf(from: Int) = (from + (dragDy / rowH.coerceAtLeast(1)).roundToInt()).coerceIn(0, 6)
                 val target = if (dragFrom >= 0) targetOf(dragFrom) else -1
                 Today.dayNames.forEachIndexed { i, name ->
-                    val set = state.set(week[i])
-                    val isToday = i == todayIdx && dark == systemDark
+                    val date = monday.plusDays(i.toLong())
+                    val weekly = state.set(week[i])
+                    val special = Specials.on(state, date)
+                    val specialSet = special?.let { Specials.asSet(state, it, dark) }
+                    val shown = specialSet ?: weekly
+                    val isToday = date == today
                     val dragging = i == dragFrom
                     Row(
                         Modifier
@@ -106,12 +129,13 @@ fun WallpaperTab(state: AppState, onEditSet: (String?) -> Unit) {
                             .background(
                                 when {
                                     i == target && !dragging -> MaterialTheme.colorScheme.primaryContainer
+                                    specialSet != null -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.6f)
                                     isToday -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
                                     else -> MaterialTheme.colorScheme.surfaceContainer
                                 },
                             )
                             .onSizeChanged { rowH = it.height }
-                            .clickable { pickDay = i }
+                            .clickable { if (special != null) onEditSpecial(special.id) else pickDay = i }
                             .pointerInput(i, dark) {
                                 detectDragGesturesAfterLongPress(
                                     onDragStart = {
@@ -144,7 +168,10 @@ fun WallpaperTab(state: AppState, onEditSet: (String?) -> Unit) {
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         // The weekday label stays put; only the set part moves while dragging.
-                        Text(name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(40.dp))
+                        Column(Modifier.width(40.dp)) {
+                            Text(name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text(date.md(), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         Row(
                             Modifier
                                 .weight(1f)
@@ -160,21 +187,37 @@ fun WallpaperTab(state: AppState, onEditSet: (String?) -> Unit) {
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
+                            // While dragging, the weekly set is what moves.
+                            val face = if (dragging) weekly else shown
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Thumb(set?.lockImage() ?: set?.home, 20.dp, 36.dp)
-                                Thumb(set?.home, 20.dp, 36.dp)
+                                Thumb(face?.lockImage() ?: face?.home, 20.dp, 36.dp)
+                                Thumb(face?.home, 20.dp, 36.dp)
                             }
                             Column(Modifier.weight(1f)) {
-                                Text(set?.name ?: "未指定", fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                                Text(
-                                    when {
-                                        dragging -> "放到想要的那天"
-                                        isToday -> "今天"
-                                        set == null -> "維持前一天的壁紙"
-                                        else -> "鎖屏 + 主畫面"
-                                    },
-                                    fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        face?.name ?: "未指定", fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    if (specialSet != null && !dragging) {
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            "特別日子", fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onPrimary,
+                                            modifier = Modifier
+                                                .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(50))
+                                                .padding(horizontal = 6.dp, vertical = 1.dp),
+                                        )
+                                    }
+                                }
+                                val sub = when {
+                                    dragging -> "放到想要的那天"
+                                    specialSet != null -> "蓋過每週的「${weekly?.name ?: "未指定"}」"
+                                    isToday -> "今天"
+                                    weekly == null -> "維持前一天的壁紙"
+                                    else -> null
+                                }
+                                if (sub != null) Text(sub, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Icon(Icons.Filled.DragHandle, "長按拖動", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }

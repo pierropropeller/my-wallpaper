@@ -185,12 +185,12 @@ fun AlignGrid(selected: Align, onSelect: (Align) -> Unit, cell: Dp = 36.dp) {
 
 /** Shows an image the way it will appear: cropped by alignment (FILL) or letterboxed (FIT). */
 @Composable
-fun ImagePreview(spec: ImageSpec?, modifier: Modifier, placeholder: String = "選一張圖") {
+fun ImagePreview(spec: ImageSpec?, modifier: Modifier, placeholder: String = "選一張圖", borderColor: Color? = null) {
     Box(
         modifier
             .clip(RoundedCornerShape(14.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
-            .border(3.dp, MaterialTheme.colorScheme.onSurface, RoundedCornerShape(14.dp)),
+            .border(3.dp, borderColor ?: MaterialTheme.colorScheme.onSurface, RoundedCornerShape(14.dp)),
         contentAlignment = Alignment.Center,
     ) {
         if (spec == null) {

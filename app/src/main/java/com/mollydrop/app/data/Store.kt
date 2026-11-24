@@ -80,7 +80,11 @@ object Store {
     /** Deletes image files that no set references any more. */
     fun cleanupImages() {
         val s = _state.value
-        val used = (s.sets.flatMap { listOfNotNull(it.home?.path, it.lock?.path) } + listOfNotNull(s.saver.custom?.path)).toSet()
+        val used = (
+            s.sets.flatMap { listOfNotNull(it.home?.path, it.lock?.path) } +
+                s.specials.flatMap { sp -> listOf(sp.light, sp.dark).flatMap { listOfNotNull(it.home?.path, it.lock?.path) } } +
+                listOfNotNull(s.saver.custom?.path)
+            ).toSet()
         imageDir.listFiles()?.forEach { if (it.absolutePath !in used) it.delete() }
     }
 
