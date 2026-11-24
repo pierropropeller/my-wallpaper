@@ -1,0 +1,145 @@
+package com.mollydrop.app.core
+
+import android.app.WallpaperManager
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.RectF
+import android.hardware.display.DisplayManager
+import android.util.DisplayMetrics
+import android.view.Display
+import com.mollydrop.app.data.FitMode
+import com.mollydrop.app.data.ImageSpec
+import com.mollydrop.app.data.Store
+import java.io.File
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/**
+ * Sets home / lock wallpapers for "today". The stored original image is only read, never changed:
+ * we decode it, pick the visible region from the alignment, and hand the result to the system.
+ */
+object WallpaperApplier {
+
+    sealed interface Result {
+        data object Skipped : Result
+        data class Applied(val setName: String) : Result
+        data class NothingScheduled(val day: String) : Result
+        data class Failed(val reason: String) : Result
+    }
+
+    fun applyIfNeeded(context: Context, force: Boolean = false): Result {
+        Store.init(context)
+        val state = Store.state.value
+        if (!force && !state.toggles.autoRotate) return Result.Skipped
+        if (!state.toggles.applyHome && !state.toggles.applyLock) return Result.Skipped
+
+        val dark = Today.useDark(state)
+        val day = Today.dayIndex(state)
+        val set = Today.currentSet(state)
+            ?: return Result.NothingScheduled("${Today.dayNames[day]}${if (dark) "（深色）" else "（淺色）"}")
+
+        val home = set.home
+        val lock = set.lockImage() ?: home
+        val key = listOf(
+            Today.effectiveDate(state), dark, set.id, home, lock,
+            state.toggles.applyHome, state.toggles.applyLock,
+        ).joinToString("|")
+        if (!force && key == Store.lastAppliedKey) return Result.Skipped
+
+        return try {
+            val wm = WallpaperManager.getInstance(context)
+            val (sw, sh) = screenSize(context)
+            val toHome = if (state.toggles.applyHome) home else null
+            val toLock = if (state.toggles.applyLock) lock else null
+            if (toHome != null && toHome == toLock) {
+                setOne(wm, toHome, sw, sh, WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK)
+            } else {
+                toHome?.let { setOne(wm, it, sw, sh, WallpaperManager.FLAG_SYSTEM) }
+                toLock?.let { setOne(wm, it, sw, sh, WallpaperManager.FLAG_LOCK) }
+            }
+            Store.lastAppliedKey = key
+            Store.lastAppliedAt = LocalDateTime.now().format(DateTimeFormatter.ofPattern("MM/dd HH:mm"))
+            Store.log("已套用「${set.name}」${if (dark) "深色" else "淺色"} ${Today.dayNames[day]}")
+            Result.Applied(set.name)
+        } catch (t: Throwable) {
+            val msg = "換壁紙失敗：${t.javaClass.simpleName} ${t.message ?: ""}"
+            Store.log(msg)
+            Result.Failed(msg)
+        }
+    }
+
+    private fun setOne(wm: WallpaperManager, spec: ImageSpec, sw: Int, sh: Int, which: Int) {
+        val bmp = render(spec, sw, sh)
+        wm.setBitmap(bmp, null, true, which)
+        bmp.recycle()
+    }
+
+    /** Builds a screen-sized bitmap showing the chosen part of the image. */
+    fun render(spec: ImageSpec, sw: Int, sh: Int): Bitmap {
+        val file = File(spec.path)
+        require(file.exists()) { "圖片檔不見了" }
+        val src = decodeSampled(file, sw, sh)
+        val out = Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+        val bw = src.width.toFloat()
+        val bh = src.height.toFloat()
+        when (spec.fit) {
+            FitMode.FILL -> {
+                // Largest region with the screen's aspect ratio, positioned by the alignment.
+                val screenRatio = sw.toFloat() / sh
+                val (cw, ch) = if (bw / bh > screenRatio) (bh * screenRatio) to bh else bw to (bw / screenRatio)
+                val left = position(bw - cw, spec.align.hx)
+                val top = position(bh - ch, spec.align.vy)
+                val srcRect = Rect(left.roundToInt(), top.roundToInt(), (left + cw).roundToInt(), (top + ch).roundToInt())
+                canvas.drawBitmap(src, srcRect, Rect(0, 0, sw, sh), paint)
+            }
+            FitMode.FIT -> {
+                canvas.drawColor(averageColor(src))
+                val scale = min(sw / bw, sh / bh)
+                val dw = bw * scale
+                val dh = bh * scale
+                val left = position(sw - dw, spec.align.hx)
+                val top = position(sh - dh, spec.align.vy)
+                canvas.drawBitmap(src, null, RectF(left, top, left + dw, top + dh), paint)
+            }
+        }
+        src.recycle()
+        return out
+    }
+
+    /** bias -1 = start, 0 = center, 1 = end */
+    private fun position(free: Float, bias: Float): Float = max(0f, free) * (bias + 1f) / 2f
+
+    private fun averageColor(b: Bitmap): Int {
+        val one = Bitmap.createScaledBitmap(b, 1, 1, true)
+        return one.getPixel(0, 0).also { if (one !== b) one.recycle() }
+    }
+
+    private fun decodeSampled(file: File, sw: Int, sh: Int): Bitmap {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.path, bounds)
+        var sample = 1
+        // Keep at least screen resolution on the shorter side.
+        while (bounds.outWidth / (sample * 2) >= sw && bounds.outHeight / (sample * 2) >= sh) sample *= 2
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        return BitmapFactory.decodeFile(file.path, opts) ?: error("無法讀取圖片")
+    }
+
+    @Suppress("DEPRECATION")
+    fun screenSize(context: Context): Pair<Int, Int> {
+        val dm = context.getSystemService(DisplayManager::class.java)
+        val display = dm.getDisplay(Display.DEFAULT_DISPLAY)
+        val metrics = DisplayMetrics()
+        display.getRealMetrics(metrics)
+        // Always portrait.
+        return min(metrics.widthPixels, metrics.heightPixels) to max(metrics.widthPixels, metrics.heightPixels)
+    }
+}

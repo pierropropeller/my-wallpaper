@@ -1,0 +1,179 @@
+package com.mollydrop.app.data
+
+import kotlinx.serialization.Serializable
+
+/** 3×3 anchor used to decide which part of an image is shown. The original file is never modified. */
+@Serializable
+enum class Align(val label: String, val hx: Float, val vy: Float) {
+    TOP_START("靠上靠左", -1f, -1f),
+    TOP_CENTER("靠上置中", 0f, -1f),
+    TOP_END("靠上靠右", 1f, -1f),
+    CENTER_START("靠左置中", -1f, 0f),
+    CENTER("置中", 0f, 0f),
+    CENTER_END("靠右置中", 1f, 0f),
+    BOTTOM_START("靠下靠左", -1f, 1f),
+    BOTTOM_CENTER("靠下置中", 0f, 1f),
+    BOTTOM_END("靠下靠右", 1f, 1f),
+}
+
+@Serializable
+enum class FitMode(val label: String) { FILL("填滿"), FIT("完整顯示") }
+
+@Serializable
+data class ImageSpec(
+    /** Absolute path of the copy stored in app files. */
+    val path: String,
+    val align: Align = Align.CENTER,
+    val fit: FitMode = FitMode.FILL,
+)
+
+/** A set = home-screen wallpaper + lock-screen wallpaper (both portrait). */
+@Serializable
+data class WallSet(
+    val id: String,
+    val name: String,
+    val home: ImageSpec? = null,
+    val lock: ImageSpec? = null,
+    val lockSameAsHome: Boolean = false,
+) {
+    fun lockImage(): ImageSpec? = if (lockSameAsHome) home else lock
+}
+
+/** Where the charging screensaver gets its background from. */
+@Serializable
+enum class SaverBg(val label: String) {
+    LOCK("跟今天的鎖屏一樣"),
+    HOME("跟今天的主畫面一樣"),
+    CUSTOM("固定用一張自訂圖"),
+    BLACK("純黑（最省電）"),
+}
+
+@Serializable
+data class SaverCfg(
+    val bg: SaverBg = SaverBg.LOCK,
+    val custom: ImageSpec? = null,
+    /** 0f..0.8f black overlay on the background so widgets stay readable. */
+    val dim: Float = 0.3f,
+)
+
+/** Index 0 = Monday … 6 = Sunday. Value = set id or null (keep current wallpaper). */
+@Serializable
+data class Schedule(
+    val light: List<String?> = List(7) { null },
+    val dark: List<String?> = List(7) { null },
+) {
+    fun forMode(dark: Boolean) = if (dark) this.dark else light
+    fun with(dark: Boolean, day: Int, setId: String?): Schedule {
+        val list = forMode(dark).toMutableList().also { it[day] = setId }
+        return if (dark) copy(dark = list) else copy(light = list)
+    }
+}
+
+@Serializable
+enum class FontChoice(val label: String, val family: String) {
+    DEFAULT("系統預設", "sans-serif"),
+    THIN("纖細", "sans-serif-thin"),
+    LIGHT("細", "sans-serif-light"),
+    MEDIUM("中粗", "sans-serif-medium"),
+    CONDENSED("窄體", "sans-serif-condensed"),
+    SERIF("襯線（明體）", "serif"),
+    MONO("等寬", "monospace"),
+    CURSIVE("手寫", "cursive"),
+}
+
+@Serializable
+enum class ClockSize(val label: String, val textSp: Int) { S("小", 64), M("中", 96), L("大", 132) }
+
+@Serializable
+data class ClockCfg(
+    val enabled: Boolean = true,
+    val size: ClockSize = ClockSize.M,
+    val showSeconds: Boolean = false,
+    val use24h: Boolean = true,
+    val font: FontChoice = FontChoice.THIN,
+    val showYear: Boolean = true,
+    val showMonthDay: Boolean = true,
+    val showWeekday: Boolean = true,
+    val showLunar: Boolean = false,
+)
+
+@Serializable
+enum class QuoteMode(val label: String) { SHUFFLE("隨機輪播"), PINNED("固定一句") }
+
+@Serializable
+data class QuoteCfg(
+    val enabled: Boolean = true,
+    val quotes: List<String> = listOf("慢慢來，比較快。"),
+    val mode: QuoteMode = QuoteMode.SHUFFLE,
+    val pinnedIndex: Int = 0,
+    /** 0 = new quote every time the screensaver starts; 1440 = once a day. */
+    val intervalMinutes: Int = 30,
+    val font: FontChoice = FontChoice.SERIF,
+)
+
+@Serializable
+enum class Repeat(val label: String) { NONE("不重複"), WEEKLY("每週"), MONTHLY("每月"), YEARLY("每年") }
+
+@Serializable
+enum class CountUnits(val label: String) { DAYS("天"), DAYS_HOURS("天+時"), DAYS_HOURS_MINUTES("天+時+分") }
+
+@Serializable
+enum class AfterMode(val label: String) { HIDE("隱藏"), TODAY("顯示「就是今天」"), COUNT_UP("改成正數") }
+
+@Serializable
+data class Countdown(
+    val id: String,
+    val name: String,
+    /** Target as local date-time ISO string, e.g. 2026-12-17T00:00 */
+    val target: String,
+    /** Optional start (for progress style), ISO local date-time. */
+    val start: String? = null,
+    val hasTime: Boolean = false,
+    val repeat: Repeat = Repeat.NONE,
+    val units: CountUnits = CountUnits.DAYS,
+    val after: AfterMode = AfterMode.TODAY,
+)
+
+/**
+ * Countdown styles. Kept as a plain enum + one composable per style so new looks are easy to add.
+ */
+@Serializable
+enum class CountdownStyle(val label: String) { PILL("A 角落小膠囊"), BIG("B 大數字並排"), PROGRESS("C 進度條") }
+
+@Serializable
+data class CountdownCfg(
+    val enabled: Boolean = true,
+    val items: List<Countdown> = emptyList(),
+    val style: CountdownStyle = CountdownStyle.PILL,
+    val font: FontChoice = FontChoice.DEFAULT,
+    /** Seconds between switching when there is more than one visible countdown. */
+    val rotateSeconds: Int = 15,
+)
+
+/** Kill switches. */
+@Serializable
+data class Toggles(
+    val autoRotate: Boolean = true,
+    val applyHome: Boolean = true,
+    val applyLock: Boolean = true,
+    val followTheme: Boolean = true,
+    val dreamEnabled: Boolean = true,
+    val burnInShift: Boolean = true,
+    val notifyOnFail: Boolean = false,
+)
+
+@Serializable
+data class AppState(
+    val sets: List<WallSet> = emptyList(),
+    val schedule: Schedule = Schedule(),
+    val saver: SaverCfg = SaverCfg(),
+    val clock: ClockCfg = ClockCfg(),
+    val quote: QuoteCfg = QuoteCfg(),
+    val countdown: CountdownCfg = CountdownCfg(),
+    val toggles: Toggles = Toggles(),
+    /** Daily switch time; before this time "today" still counts as yesterday. */
+    val changeHour: Int = 0,
+    val changeMinute: Int = 0,
+) {
+    fun set(id: String?): WallSet? = id?.let { i -> sets.firstOrNull { it.id == i } }
+}
