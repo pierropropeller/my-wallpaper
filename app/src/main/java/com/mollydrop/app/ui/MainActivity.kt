@@ -26,7 +26,6 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mollydrop.app.core.RotateWorker
 import com.mollydrop.app.data.Store
-import com.mollydrop.app.ui.theme.MollyTheme
 
 /** Sub-screens opened on top of the tabs. Encoded as a string so it survives rotation. */
 object Sub {
@@ -44,7 +43,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         Store.init(this)
-        setContent { MollyTheme { App() } }
+        setContent {
+            val state by Store.state.collectAsStateWithLifecycle()
+            ThemeRevealHost(state.appDark) { App() }
+        }
     }
 
     override fun onResume() {

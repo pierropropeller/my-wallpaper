@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -108,7 +109,7 @@ fun SetEditor(state: AppState, setId: String?, onDone: () -> Unit) {
                     RotateWorker.kick(context)
                     onDone()
                 },
-                enabled = draft.home != null,
+                enabled = draft.home != null || draft.lock != null,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth().padding(16.dp).height(52.dp).imePadding(),
             ) { Text("儲存套組", fontSize = 15.sp) }
@@ -124,17 +125,26 @@ fun SetEditor(state: AppState, setId: String?, onDone: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
             )
 
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                ImageColumn(
-                    title = "主畫面", spec = draft.home, modifier = Modifier.weight(1f),
-                    onPick = { pick("home") },
-                    onAlign = { a -> draft = draft.copy(home = draft.home?.copy(align = a)) },
-                )
+            // Same order as the system "Wallpaper & style" screen: lock screen left, home screen right.
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 ImageColumn(
                     title = "鎖定畫面", spec = draft.lockImage(), modifier = Modifier.weight(1f),
                     locked = draft.lockSameAsHome,
                     onPick = { pick("lock") },
                     onAlign = { a -> draft = draft.copy(lock = draft.lock?.copy(align = a)) },
+                )
+                IconButton(
+                    onClick = { draft = draft.copy(home = draft.lock, lock = draft.home) },
+                    enabled = !draft.lockSameAsHome && (draft.home != null || draft.lock != null),
+                ) { Icon(Icons.Filled.SwapHoriz, contentDescription = "鎖屏和主畫面對調") }
+                ImageColumn(
+                    title = "主畫面", spec = draft.home, modifier = Modifier.weight(1f),
+                    onPick = { pick("home") },
+                    onAlign = { a -> draft = draft.copy(home = draft.home?.copy(align = a)) },
                 )
             }
 

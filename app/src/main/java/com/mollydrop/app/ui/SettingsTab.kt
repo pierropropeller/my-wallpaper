@@ -89,6 +89,12 @@ fun SettingsTab(state: AppState, openLog: () -> Unit) {
 
         SectionLabel("其他")
         SectionCard {
+            LabeledRow("App 外觀") {
+                Picker(listOf<Boolean?>(null, false, true), state.appDark, { when (it) { null -> "跟隨系統"; false -> "淺色"; true -> "深色" } }) { v ->
+                    Store.update { it.copy(appDark = v) }
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             ClickRow("每天換圖時間", "%02d:%02d".format(state.changeHour, state.changeMinute)) { pickTime = true }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             ClickRow("立即重新套用今天", "套用") {
@@ -107,7 +113,7 @@ fun SettingsTab(state: AppState, openLog: () -> Unit) {
             ClickRow("查看紀錄", "最近 50 筆", openLog)
         }
         Text(
-            "MollyDrop v0.2" + (Store.lastAppliedAt?.let { " · 上次換圖 $it" } ?: ""),
+            "MollyDrop v0.3" + (Store.lastAppliedAt?.let { " · 上次換圖 $it" } ?: ""),
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 20.dp),
         )

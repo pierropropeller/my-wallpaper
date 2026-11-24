@@ -175,6 +175,8 @@ data class AppState(
     val countdown: CountdownCfg = CountdownCfg(),
     /** HK holidays downloaded from the government, by year ("2027" -> ["2027-01-01|一月一日", …]). */
     val hkHolidays: Map<String, List<String>> = emptyMap(),
+    /** App UI theme: null = follow system. (Only the app's own look; wallpapers still follow the system.) */
+    val appDark: Boolean? = null,
     val toggles: Toggles = Toggles(),
     /** Daily switch time; before this time "today" still counts as yesterday. */
     val changeHour: Int = 0,
