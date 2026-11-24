@@ -107,7 +107,7 @@ fun SettingsTab(state: AppState, openLog: () -> Unit) {
             ClickRow("查看紀錄", "最近 50 筆", openLog)
         }
         Text(
-            "MollyDrop v0.1" + (Store.lastAppliedAt?.let { " · 上次換圖 $it" } ?: ""),
+            "MollyDrop v0.2" + (Store.lastAppliedAt?.let { " · 上次換圖 $it" } ?: ""),
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 20.dp),
         )

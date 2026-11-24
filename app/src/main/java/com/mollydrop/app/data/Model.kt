@@ -111,43 +111,46 @@ data class QuoteCfg(
     val font: FontChoice = FontChoice.SERIF,
 )
 
-@Serializable
-enum class Repeat(val label: String) { NONE("不重複"), WEEKLY("每週"), MONTHLY("每月"), YEARLY("每年") }
-
-@Serializable
-enum class CountUnits(val label: String) { DAYS("天"), DAYS_HOURS("天+時"), DAYS_HOURS_MINUTES("天+時+分") }
-
-@Serializable
-enum class AfterMode(val label: String) { HIDE("隱藏"), TODAY("顯示「就是今天」"), COUNT_UP("改成正數") }
-
-@Serializable
-data class Countdown(
-    val id: String,
-    val name: String,
-    /** Target as local date-time ISO string, e.g. 2026-12-17T00:00 */
-    val target: String,
-    /** Optional start (for progress style), ISO local date-time. */
-    val start: String? = null,
-    val hasTime: Boolean = false,
-    val repeat: Repeat = Repeat.NONE,
-    val units: CountUnits = CountUnits.DAYS,
-    val after: AfterMode = AfterMode.TODAY,
-)
-
 /**
  * Countdown styles. Kept as a plain enum + one composable per style so new looks are easy to add.
  */
 @Serializable
-enum class CountdownStyle(val label: String) { PILL("A 角落小膠囊"), BIG("B 大數字並排"), PROGRESS("C 進度條") }
+enum class CountdownStyle(val label: String) { PILL("A 小膠囊"), BIG("B 大數字"), PROGRESS("C 進度條") }
 
+/** Which pieces of text the countdown shows. */
+@Serializable
+enum class WorkText(val label: String) {
+    PERCENT("百分比"),
+    WORKED("已上班 X/總數"),
+    LEFT("還有 X 天"),
+    CALENDAR("日曆上還有 X 天"),
+}
+
+/**
+ * The resignation countdown: counts real working days of a contract.
+ * Working day = Mon–Fri, not a Hong Kong general holiday, not in [extraOff].
+ */
 @Serializable
 data class CountdownCfg(
     val enabled: Boolean = true,
-    val items: List<Countdown> = emptyList(),
-    val style: CountdownStyle = CountdownStyle.PILL,
+    val title: String = "辭職倒數",
+    /** ISO dates, e.g. 2026-08-03 */
+    val startDate: String? = null,
+    val endDate: String? = null,
+    val alTotal: Float = 0f,
+    val alTaken: Float = 0f,
+    val mcTotal: Float = 0f,
+    val mcTaken: Float = 0f,
+    /** Remaining AL is assumed to be taken before the end, so it is not "still to work". */
+    val assumeAlUsed: Boolean = true,
+    val assumeMcUsed: Boolean = false,
+    /** Extra days off (company holidays etc.), ISO dates. */
+    val extraOff: List<String> = emptyList(),
+    /** Today counts as worked only from this hour (0 = right away). */
+    val countTodayFromHour: Int = 18,
+    val texts: List<WorkText> = listOf(WorkText.PERCENT, WorkText.WORKED, WorkText.LEFT),
+    val style: CountdownStyle = CountdownStyle.PROGRESS,
     val font: FontChoice = FontChoice.DEFAULT,
-    /** Seconds between switching when there is more than one visible countdown. */
-    val rotateSeconds: Int = 15,
 )
 
 /** Kill switches. */
@@ -170,6 +173,8 @@ data class AppState(
     val clock: ClockCfg = ClockCfg(),
     val quote: QuoteCfg = QuoteCfg(),
     val countdown: CountdownCfg = CountdownCfg(),
+    /** HK holidays downloaded from the government, by year ("2027" -> ["2027-01-01|一月一日", …]). */
+    val hkHolidays: Map<String, List<String>> = emptyMap(),
     val toggles: Toggles = Toggles(),
     /** Daily switch time; before this time "today" still counts as yesterday. */
     val changeHour: Int = 0,

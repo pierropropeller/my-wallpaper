@@ -39,13 +39,14 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.mollydrop.app.core.CountdownView
-import com.mollydrop.app.core.Countdowns
+import com.mollydrop.app.core.WorkDays
+import com.mollydrop.app.core.WorkStats
 import com.mollydrop.app.core.DateText
 import com.mollydrop.app.core.Fonts
 import com.mollydrop.app.core.Today
 import com.mollydrop.app.data.AppState
 import com.mollydrop.app.data.CountdownStyle
+import com.mollydrop.app.data.WorkText
 import com.mollydrop.app.data.FitMode
 import com.mollydrop.app.data.QuoteMode
 import kotlinx.coroutines.delay
@@ -85,7 +86,9 @@ fun ScreensaverContent(state: AppState, modifier: Modifier = Modifier, scale: Fl
         val shift: Dp = if (state.toggles.burnInShift) (((now.minute * 7) % 17) - 8).dp * scale else 0.dp
         val shiftY: Dp = if (state.toggles.burnInShift) (((now.minute * 11) % 13) - 6).dp * scale else 0.dp
 
-        val countdown = currentCountdown(state, now)
+        val countdown = remember(state.countdown, state.hkHolidays, now.toLocalDate(), now.hour) {
+            if (state.countdown.enabled) runCatching { WorkDays.compute(state.countdown, state, now) }.getOrNull() else null
+        }
         val style = state.countdown.style
 
         Box(Modifier.fillMaxSize().offset(shift, shiftY)) {
@@ -169,8 +172,11 @@ private fun Clock(state: AppState, now: LocalDateTime, scale: Float) {
     }
 }
 
+private fun texts(state: AppState, s: WorkStats, vararg skip: WorkText) =
+    state.countdown.texts.filter { it !in skip }.sortedBy { it.ordinal }.map { WorkDays.text(it, s) }
+
 @Composable
-private fun CountdownPill(v: CountdownView, state: AppState, scale: Float) {
+private fun CountdownPill(v: WorkStats, state: AppState, scale: Float) {
     val f = Fonts.family(state.countdown.font)
     Row(
         Modifier
@@ -180,54 +186,49 @@ private fun CountdownPill(v: CountdownView, state: AppState, scale: Float) {
             .padding(horizontal = 14.dp * scale, vertical = 6.dp * scale),
         horizontalArrangement = Arrangement.spacedBy(8.dp * scale),
     ) {
-        Text(v.name, style = shadowed(13.sp * scale, f))
-        Text(v.sentence, style = shadowed(13.sp * scale, f, FontWeight.SemiBold))
+        Text(state.countdown.title, style = shadowed(13.sp * scale, f))
+        Text(texts(state, v).joinToString(" · "), style = shadowed(13.sp * scale, f, FontWeight.SemiBold))
     }
 }
 
 @Composable
-private fun CountdownBig(v: CountdownView, state: AppState, scale: Float) {
+private fun CountdownBig(v: WorkStats, state: AppState, scale: Float) {
     val f = Fonts.family(state.countdown.font)
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("距離 ${v.name}", style = shadowed(13.sp * scale, f), color = Color.White.copy(alpha = 0.85f))
-        if (v.sentence.startsWith("還有")) {
-            Text(v.number, style = shadowed(72.sp * scale, f, FontWeight.SemiBold))
-            Text("天 · ${v.targetLabel}", style = shadowed(13.sp * scale, f), color = Color.White.copy(alpha = 0.85f))
+        if (v.finished) {
+            Text("自由了！", style = shadowed(48.sp * scale, f, FontWeight.SemiBold))
         } else {
-            Text(v.sentence, style = shadowed(40.sp * scale, f, FontWeight.SemiBold))
+            Text("${state.countdown.title} · 還要上班", style = shadowed(13.sp * scale, f), color = Color.White.copy(alpha = 0.85f))
+            Text(WorkDays.num(v.left), style = shadowed(72.sp * scale, f, FontWeight.SemiBold))
+            val rest = texts(state, v, WorkText.LEFT)
+            Text((listOf("天") + rest).joinToString(" · "), style = shadowed(13.sp * scale, f), color = Color.White.copy(alpha = 0.85f))
         }
     }
 }
 
 @Composable
-private fun CountdownProgress(v: CountdownView, state: AppState, scale: Float) {
+private fun CountdownProgress(v: WorkStats, state: AppState, scale: Float) {
     val f = Fonts.family(state.countdown.font)
-    Column(Modifier.widthIn(max = 280.dp * scale), verticalArrangement = Arrangement.spacedBy(6.dp * scale)) {
+    val chosen = state.countdown.texts
+    Column(Modifier.widthIn(min = 200.dp * scale, max = 280.dp * scale), verticalArrangement = Arrangement.spacedBy(6.dp * scale)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(v.name, style = shadowed(13.sp * scale, f))
+            Text(state.countdown.title, style = shadowed(13.sp * scale, f))
             Spacer(Modifier.width(16.dp * scale))
-            Text(v.detail, style = shadowed(13.sp * scale, f, FontWeight.SemiBold))
+            if (WorkText.PERCENT in chosen) Text(WorkDays.percent(v), style = shadowed(13.sp * scale, f, FontWeight.SemiBold))
         }
-        val p = v.progress ?: 0f
         Box(
             Modifier.fillMaxWidth().height(6.dp * scale).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.2f)),
         ) {
-            Box(Modifier.fillMaxWidth(p).height(6.dp * scale).background(Color(0xFFF2B8CB)))
+            Box(Modifier.fillMaxWidth(v.fraction).height(6.dp * scale).background(Color(0xFFF2B8CB)))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(v.startLabel?.let { "$it 開始" } ?: "", style = shadowed(11.sp * scale, f), color = Color.White.copy(alpha = 0.7f))
-            Text(v.targetLabel, style = shadowed(11.sp * scale, f), color = Color.White.copy(alpha = 0.7f))
+            Text(if (WorkText.WORKED in chosen) WorkDays.text(WorkText.WORKED, v) else "", style = shadowed(11.sp * scale, f), color = Color.White.copy(alpha = 0.8f))
+            Text(if (WorkText.LEFT in chosen) WorkDays.text(WorkText.LEFT, v) else "", style = shadowed(11.sp * scale, f), color = Color.White.copy(alpha = 0.8f))
+        }
+        if (WorkText.CALENDAR in chosen) {
+            Text(WorkDays.text(WorkText.CALENDAR, v), style = shadowed(11.sp * scale, f), color = Color.White.copy(alpha = 0.7f), modifier = Modifier.align(Alignment.CenterHorizontally))
         }
     }
-}
-
-private fun currentCountdown(state: AppState, now: LocalDateTime): CountdownView? {
-    if (!state.countdown.enabled) return null
-    val visible = state.countdown.items.mapNotNull { runCatching { Countdowns.view(it, now) }.getOrNull() }
-    if (visible.isEmpty()) return null
-    val secs = now.toLocalTime().toSecondOfDay() + now.toLocalDate().toEpochDay() * 86400
-    val slot = secs / state.countdown.rotateSeconds.coerceAtLeast(3)
-    return visible[(slot % visible.size).toInt()]
 }
 
 /** Random per start (interval 0), or a stable random pick per time slot so restarts don't reshuffle. */

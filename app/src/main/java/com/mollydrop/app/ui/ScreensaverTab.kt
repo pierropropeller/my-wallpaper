@@ -50,7 +50,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.mollydrop.app.core.Countdowns
+import com.mollydrop.app.core.WorkDays
 import com.mollydrop.app.data.AppState
 import com.mollydrop.app.data.ClockCfg
 import com.mollydrop.app.data.ClockSize
@@ -59,6 +59,7 @@ import com.mollydrop.app.data.FontChoice
 import com.mollydrop.app.data.ImageSpec
 import com.mollydrop.app.data.QuoteMode
 import com.mollydrop.app.data.SaverBg
+import com.mollydrop.app.data.WorkText
 import com.mollydrop.app.data.Store
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -181,36 +182,37 @@ fun ScreensaverTab(state: AppState, open: (String) -> Unit) {
             }
         }
 
-        // ---- countdown ----
+        // ---- resignation countdown ----
         SectionCard {
             val c = state.countdown
-            CardHeader("倒數 Countdown", c.enabled) { v -> Store.update { it.copy(countdown = it.countdown.copy(enabled = v)) } }
+            CardHeader(c.title, c.enabled) { v -> Store.update { it.copy(countdown = it.countdown.copy(enabled = v)) } }
             if (c.enabled) {
-                if (c.items.isEmpty()) {
-                    Text("還沒有倒數。", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val stats = remember(c, state.hkHolidays) { runCatching { WorkDays.compute(c, state) }.getOrNull() }
+                if (stats == null) {
+                    Text("還沒設定上班日期。", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
-                    c.items.forEach { item ->
-                        val v = runCatching { Countdowns.view(item) }.getOrNull()
-                        Row(Modifier.fillMaxWidth()) {
-                            Text(item.name, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(v?.let { "${it.targetLabel} · ${it.sentence}" } ?: "已隱藏", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
+                    WorkSummary(stats)
                 }
-                OutlinedButton(onClick = { open(Sub.COUNTDOWNS) }, modifier = Modifier.fillMaxWidth()) { Text("新增 / 編輯倒數") }
+                OutlinedButton(onClick = { open(Sub.COUNTDOWNS) }, modifier = Modifier.fillMaxWidth()) { Text("設定上班日期 / 假期") }
                 Text("樣式", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CountdownStyle.entries.forEach { s ->
                         FilterChip(c.style == s, { Store.update { it.copy(countdown = it.countdown.copy(style = s)) } }, { Text(s.label) })
                     }
                 }
-                LabeledRow("字體") { Picker(FontChoice.entries.toList(), c.font, { it.label }) { v -> Store.update { it.copy(countdown = it.countdown.copy(font = v)) } } }
-                if (c.items.size > 1) {
-                    val opts = listOf(10, 15, 30, 60)
-                    LabeledRow("多個時輪流間隔") {
-                        Picker(opts, c.rotateSeconds, { "$it 秒" }) { v -> Store.update { it.copy(countdown = it.countdown.copy(rotateSeconds = v)) } }
+                Text("屏保上顯示（可多選）", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WorkText.entries.forEach { t ->
+                        val on = t in c.texts
+                        FilterChip(on, {
+                            Store.update { st ->
+                                val list = if (on) st.countdown.texts - t else st.countdown.texts + t
+                                st.copy(countdown = st.countdown.copy(texts = list))
+                            }
+                        }, { Text(stats?.let { WorkDays.text(t, it) } ?: t.label) })
                     }
                 }
+                LabeledRow("字體") { Picker(FontChoice.entries.toList(), c.font, { it.label }) { v -> Store.update { it.copy(countdown = it.countdown.copy(font = v)) } } }
             }
         }
         Spacer(Modifier.height(24.dp))
