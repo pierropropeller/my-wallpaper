@@ -102,7 +102,8 @@ object WallpaperApplier {
                 canvas.drawBitmap(src, srcRect, Rect(0, 0, sw, sh), paint)
             }
             FitMode.FIT -> {
-                canvas.drawColor(averageColor(src))
+                // Empty space is filled with a soft, blurred, darker copy of the same picture.
+                drawBlurredCover(canvas, src, sw, sh, paint)
                 val scale = min(sw / bw, sh / bh)
                 val dw = bw * scale
                 val dh = bh * scale
@@ -118,9 +119,19 @@ object WallpaperApplier {
     /** bias -1 = start, 0 = center, 1 = end */
     private fun position(free: Float, bias: Float): Float = max(0f, free) * (bias + 1f) / 2f
 
-    private fun averageColor(b: Bitmap): Int {
-        val one = Bitmap.createScaledBitmap(b, 1, 1, true)
-        return one.getPixel(0, 0).also { if (one !== b) one.recycle() }
+    /** Cheap blur: shrink a lot, then stretch back up with filtering, centred and covering the screen. */
+    private fun drawBlurredCover(canvas: Canvas, src: Bitmap, sw: Int, sh: Int, paint: Paint) {
+        val tw = max(1, src.width / 24)
+        val th = max(1, src.height / 24)
+        val tiny = Bitmap.createScaledBitmap(src, tw, th, true)
+        val scale = max(sw.toFloat() / tw, sh.toFloat() / th)
+        val dw = tw * scale
+        val dh = th * scale
+        val left = (sw - dw) / 2f
+        val top = (sh - dh) / 2f
+        canvas.drawBitmap(tiny, null, RectF(left, top, left + dw, top + dh), paint)
+        canvas.drawColor(0x40000000)
+        if (tiny !== src) tiny.recycle()
     }
 
     private fun decodeSampled(file: File, sw: Int, sh: Int): Bitmap {

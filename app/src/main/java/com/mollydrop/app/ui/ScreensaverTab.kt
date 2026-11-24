@@ -156,7 +156,7 @@ fun ScreensaverTab(state: AppState, open: (String) -> Unit) {
         // ---- quote ----
         SectionCard {
             val q = state.quote
-            CardHeader("名言 Quote", q.enabled) { v -> Store.update { it.copy(quote = it.quote.copy(enabled = v)) } }
+            CardHeader("摘錄", q.enabled) { v -> Store.update { it.copy(quote = it.quote.copy(enabled = v)) } }
             if (q.enabled) {
                 LabeledRow("句子清單") {
                     OutlinedButton(onClick = { open(Sub.QUOTES) }) { Text("${q.quotes.size} 句 · 編輯 / 匯入", fontSize = 13.sp) }

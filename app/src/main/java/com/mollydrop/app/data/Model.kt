@@ -50,7 +50,7 @@ enum class SaverBg(val label: String) {
 
 @Serializable
 data class SaverCfg(
-    val bg: SaverBg = SaverBg.LOCK,
+    val bg: SaverBg = SaverBg.BLACK,
     val custom: ImageSpec? = null,
     /** 0f..0.8f black overlay on the background so widgets stay readable. */
     val dim: Float = 0.3f,

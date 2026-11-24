@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -191,7 +192,14 @@ fun ImagePreview(spec: ImageSpec?, modifier: Modifier, placeholder: String = "ÈÅ
         if (spec == null) {
             Text(placeholder, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            if (spec.fit == FitMode.FIT) Box(Modifier.matchParentSize().background(Color.Black))
+            if (spec.fit == FitMode.FIT) {
+                // Same look as the real wallpaper: blurred copy behind the whole picture.
+                AsyncImage(
+                    model = File(spec.path), contentDescription = null, contentScale = ContentScale.Crop,
+                    modifier = Modifier.matchParentSize().blur(16.dp),
+                )
+                Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.25f)))
+            }
             AsyncImage(
                 model = File(spec.path),
                 contentDescription = null,

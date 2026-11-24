@@ -59,7 +59,7 @@ fun QuoteEditor(state: AppState, onDone: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("名言清單") },
+                title = { Text("摘錄清單") },
                 navigationIcon = { IconButton(onClick = onDone) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回不儲存") } },
                 actions = { TextButton(onClick = ::save) { Text("儲存") } },
             )

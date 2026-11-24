@@ -152,7 +152,7 @@ fun SetEditor(state: AppState, setId: String?, onDone: () -> Unit) {
                     )
                 }
                 Text(
-                    "原圖不會被裁切或改檔，對齊只決定螢幕上露出哪一塊。「完整顯示」會整張放進去，旁邊補圖片的主色。",
+                    "原圖不會被裁切或改檔，對齊只決定螢幕上露出哪一塊。「完整顯示」會整張放進去不裁切，空白處用同一張圖的模糊版補滿。",
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 18.sp,
                 )
             }
