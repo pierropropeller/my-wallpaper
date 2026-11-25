@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -19,12 +20,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
+import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedIconButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -112,11 +116,30 @@ fun PhoneFrames(
                 color = if (on) primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
             )
-            ImagePreview(
-                spec, Modifier.fillMaxWidth().aspectRatio(9f / 19.5f),
-                placeholder = "上載圖片", borderColor = if (on) primary else null,
-                emptyIcon = Icons.Outlined.AddPhotoAlternate,
-            )
+            Box(Modifier.fillMaxWidth().aspectRatio(9f / 19.5f)) {
+                ImagePreview(
+                    spec, Modifier.matchParentSize(),
+                    placeholder = "上載圖片", borderColor = if (on) primary else null,
+                    emptyIcon = Icons.Outlined.AddPhotoAlternate,
+                )
+                // 更換圖片 sits on the selected picture itself.
+                if (on) Surface(
+                    onClick = { onUpload(which) },
+                    shape = RoundedCornerShape(50),
+                    color = Color.Black.copy(alpha = 0.6f),
+                    contentColor = Color.White,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 40.dp),
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(Icons.Outlined.PhotoCamera, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Text("更換圖片", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
         }
     }
 
@@ -147,12 +170,7 @@ fun PhoneFrames(
             border = BorderStroke(2.dp, primary),
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (selected == LOCK) "鎖屏" else "主畫面", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    OutlinedButton(onClick = { onUpload(selected) }, shape = RoundedCornerShape(10.dp)) {
-                        Text("更換圖片", fontSize = 13.sp)
-                    }
-                }
+                Text(if (selected == LOCK) "鎖屏" else "主畫面", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 run {
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         AlignGrid(spec.align, { set(spec.copy(align = it)) }, cell = 34.dp)
