@@ -121,7 +121,8 @@ fun PhoneFrames(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        // Each frame has 4dp padding, so the visible gap between pictures is 12dp.
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Frame(LOCK, "鎖屏", lock, Modifier.weight(1f))
             Frame(HOME, "主畫面", home, Modifier.weight(1f))
         }
