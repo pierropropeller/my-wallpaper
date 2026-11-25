@@ -259,39 +259,18 @@ fun WallpaperTab(
     }
 
     if (pickDay >= 0) {
-        val current = state.schedule.forMode(dark)[pickDay]
-        AlertDialog(
-            onDismissRequest = { pickDay = -1 },
-            title = { Text("${Today.dayNames[pickDay]}（${if (dark) "深色" else "淺色"}）用哪個套組？") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    val choose = { id: String? ->
-                        val day = pickDay
-                        Store.update { it.copy(schedule = it.schedule.with(dark, day, id)) }
-                        RotateWorker.kick(context)
-                        pickDay = -1
-                    }
-                    Row(Modifier.fillMaxWidth().clickable { choose(null) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected = current == null, onClick = { choose(null) })
-                        Text("不指定（維持前一天的壁紙）")
-                    }
-                    state.sets.forEach { s ->
-                        Row(Modifier.fillMaxWidth().clickable { choose(s.id) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(selected = current == s.id, onClick = { choose(s.id) })
-                            Thumb(s.lockImage() ?: s.home, 20.dp, 36.dp)
-                            Spacer(Modifier.width(4.dp))
-                            Thumb(s.home, 20.dp, 36.dp)
-                            Spacer(Modifier.width(10.dp))
-                            Text(s.name)
-                        }
-                    }
-                    if (state.sets.isEmpty()) {
-                        Spacer(Modifier.height(8.dp))
-                        Text("還沒有套組，先到下面新增一個～", fontSize = 13.sp)
-                    }
-                }
+        val day = pickDay
+        SetPickerSheet(
+            state = state,
+            selected = state.schedule.forMode(dark)[day],
+            allowNone = true,
+            onPick = { id ->
+                Store.update { it.copy(schedule = it.schedule.with(dark, day, id)) }
+                RotateWorker.kick(context)
+                pickDay = -1
             },
-            confirmButton = { TextButton(onClick = { pickDay = -1 }) { Text("關閉") } },
+            onDismiss = { pickDay = -1 },
+            onNew = { pickDay = -1; onEditSet(null) },
         )
     }
 }

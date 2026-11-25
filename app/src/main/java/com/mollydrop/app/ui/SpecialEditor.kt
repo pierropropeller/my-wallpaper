@@ -263,29 +263,21 @@ private fun LookCard(
 
 @Composable
 private fun SetChooser(state: AppState, selected: String?, onSelect: (String) -> Unit) {
-    if (state.sets.isEmpty()) {
-        Text("還沒有套組，可以改用「單獨上載」。", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        return
-    }
-    LazyRow(contentPadding = PaddingValues(horizontal = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(state.sets, key = { it.id }) { s ->
-            val on = s.id == selected
-            Column(
-                Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .border(if (on) 2.dp else 1.dp, if (on) MaterialTheme.colorScheme.primary else Color.Transparent, RoundedCornerShape(12.dp))
-                    .clickable { onSelect(s.id) }
-                    .padding(6.dp)
-                    .width(64.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Thumb(s.lockImage() ?: s.home, 28.dp, 50.dp)
-                    Thumb(s.home, 28.dp, 50.dp)
-                }
-                Text(s.name, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+    var open by remember { mutableStateOf(false) }
+    val set = state.set(selected)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (set != null) {
+            SetTile(set, on = true, modifier = Modifier.width(108.dp)) { open = true }
         }
+        OutlinedButton(onClick = { open = true }, shape = RoundedCornerShape(10.dp)) {
+            Text(if (set == null) "選擇套組" else "換一個", fontSize = 13.sp)
+        }
+    }
+    if (open) {
+        SetPickerSheet(
+            state = state, selected = selected, allowNone = false,
+            onPick = { id -> if (id != null) onSelect(id); open = false },
+            onDismiss = { open = false },
+        )
     }
 }
