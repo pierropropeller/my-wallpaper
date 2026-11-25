@@ -185,7 +185,13 @@ fun AlignGrid(selected: Align, onSelect: (Align) -> Unit, cell: Dp = 36.dp) {
 
 /** Shows an image the way it will appear: cropped by alignment (FILL) or letterboxed (FIT). */
 @Composable
-fun ImagePreview(spec: ImageSpec?, modifier: Modifier, placeholder: String = "選一張圖", borderColor: Color? = null) {
+fun ImagePreview(
+    spec: ImageSpec?,
+    modifier: Modifier,
+    placeholder: String = "選一張圖",
+    borderColor: Color? = null,
+    emptyIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+) {
     Box(
         modifier
             .clip(RoundedCornerShape(14.dp))
@@ -194,7 +200,11 @@ fun ImagePreview(spec: ImageSpec?, modifier: Modifier, placeholder: String = "�
         contentAlignment = Alignment.Center,
     ) {
         if (spec == null) {
-            Text(placeholder, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            if (emptyIcon != null) {
+                Icon(emptyIcon, contentDescription = placeholder, modifier = Modifier.size(36.dp), tint = MaterialTheme.colorScheme.outline)
+            } else {
+                Text(placeholder, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         } else {
             if (spec.fit == FitMode.FIT) {
                 // Same look as the real wallpaper: blurred copy behind the whole picture.

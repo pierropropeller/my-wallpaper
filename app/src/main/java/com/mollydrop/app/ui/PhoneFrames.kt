@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -113,7 +114,8 @@ fun PhoneFrames(
             )
             ImagePreview(
                 spec, Modifier.fillMaxWidth().aspectRatio(9f / 19.5f),
-                placeholder = "＋\n點一下上載", borderColor = if (on) primary else null,
+                placeholder = "上載圖片", borderColor = if (on) primary else null,
+                emptyIcon = Icons.Outlined.AddPhotoAlternate,
             )
         }
     }
