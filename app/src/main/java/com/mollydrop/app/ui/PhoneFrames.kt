@@ -122,9 +122,9 @@ fun PhoneFrames(
                     placeholder = "上載圖片", borderColor = if (on) primary else null,
                     emptyIcon = Icons.Outlined.AddPhotoAlternate,
                 )
-                // 更換圖片 sits on the selected picture itself.
-                if (on) Surface(
-                    onClick = { onUpload(which) },
+                // 更換圖片 sits on every picture, selected or not.
+                if (spec != null) Surface(
+                    onClick = { selected = which; onUpload(which) },
                     shape = RoundedCornerShape(50),
                     color = Color.Black.copy(alpha = 0.6f),
                     contentColor = Color.White,
