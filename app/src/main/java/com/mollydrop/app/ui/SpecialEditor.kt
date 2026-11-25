@@ -39,6 +39,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDatePickerState
@@ -107,13 +108,8 @@ fun SpecialEditor(state: AppState, specialId: String?, onDone: () -> Unit) {
                 title = { Text("特別日子") },
                 navigationIcon = { IconButton(onClick = onDone) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") } },
                 actions = {
-                    if (existing != null) TextButton(onClick = { confirmDelete = true }) { Text("刪除", color = MaterialTheme.colorScheme.error) }
-                },
-            )
-        },
-        bottomBar = {
-            Button(
-                onClick = {
+                    TextButton(
+                        onClick = {
                     val saved = draft.copy(name = draft.name.trim().ifEmpty { "特別日子" })
                     Store.update { s ->
                         val list = if (s.specials.any { it.id == saved.id }) s.specials.map { if (it.id == saved.id) saved else it } else s.specials + saved
@@ -122,11 +118,21 @@ fun SpecialEditor(state: AppState, specialId: String?, onDone: () -> Unit) {
                     Store.cleanupImages()
                     RotateWorker.kick(context)
                     onDone()
+                        },
+                        enabled = draft.light.isUsable(state) && draft.dark.isUsable(state),
+                    ) { Text("儲存", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
                 },
-                enabled = draft.light.isUsable(state) && draft.dark.isUsable(state),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth().padding(16.dp).height(52.dp).imePadding(),
-            ) { Text("儲存", fontSize = 15.sp) }
+            )
+        },
+        bottomBar = {
+            if (existing != null) {
+                OutlinedButton(
+                    onClick = { confirmDelete = true },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier.fillMaxWidth().padding(16.dp).height(52.dp).imePadding(),
+                ) { Text("刪除", fontSize = 15.sp) }
+            }
         },
     ) { pad ->
         Column(

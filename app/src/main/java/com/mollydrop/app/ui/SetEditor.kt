@@ -24,6 +24,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -62,13 +65,8 @@ fun SetEditor(state: AppState, setId: String?, onDone: () -> Unit) {
                 title = { Text(if (existing == null) "新增套組" else "編輯套組") },
                 navigationIcon = { IconButton(onClick = onDone) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") } },
                 actions = {
-                    if (existing != null) TextButton(onClick = { confirmDelete = true }) { Text("刪除", color = MaterialTheme.colorScheme.error) }
-                },
-            )
-        },
-        bottomBar = {
-            Button(
-                onClick = {
+                    TextButton(
+                        onClick = {
                     val saved = draft.copy(name = draft.name.trim().ifEmpty { "未命名" })
                     Store.update { s ->
                         val list = if (s.sets.any { it.id == saved.id }) s.sets.map { if (it.id == saved.id) saved else it } else s.sets + saved
@@ -77,11 +75,21 @@ fun SetEditor(state: AppState, setId: String?, onDone: () -> Unit) {
                     Store.cleanupImages()
                     RotateWorker.kick(context)
                     onDone()
+                        },
+                        enabled = draft.home != null || draft.lock != null,
+                    ) { Text("儲存", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
                 },
-                enabled = draft.home != null || draft.lock != null,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth().padding(16.dp).height(52.dp).imePadding(),
-            ) { Text("儲存套組", fontSize = 15.sp) }
+            )
+        },
+        bottomBar = {
+            if (existing != null) {
+                OutlinedButton(
+                    onClick = { confirmDelete = true },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier.fillMaxWidth().padding(16.dp).height(52.dp).imePadding(),
+                ) { Text("刪除套組", fontSize = 15.sp) }
+            }
         },
     ) { pad ->
         Column(
