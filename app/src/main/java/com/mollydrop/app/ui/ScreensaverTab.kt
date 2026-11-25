@@ -3,6 +3,15 @@
 package com.mollydrop.app.ui
 
 import android.content.Intent
+import android.app.Activity
+import android.content.pm.ActivityInfo
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -124,7 +133,7 @@ fun ScreensaverTab(state: AppState, open: (String) -> Unit) {
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { open(Sub.PREVIEW) }, modifier = Modifier.weight(1f)) { Text("預覽（直 / 橫）") }
+            OutlinedButton(onClick = { open(Sub.PREVIEW) }, modifier = Modifier.weight(1f)) { Text("全屏預覽") }
             OutlinedButton(
                 onClick = {
                     runCatching { context.startActivity(Intent(Settings.ACTION_DREAM_SETTINGS)) }
@@ -220,22 +229,49 @@ fun ScreensaverTab(state: AppState, open: (String) -> Unit) {
     }
 }
 
-/** Full-screen preview with a portrait / landscape switch. Tap the picture to close. */
+/**
+ * Real full-screen preview, exactly like the screensaver. 橫向 actually turns the screen 90°
+ * (instead of squeezing a landscape box into a portrait phone). Tap to show / hide the controls.
+ */
 @Composable
 fun PreviewScreen(state: AppState, onDone: () -> Unit) {
-    var landscape by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxSize().background(Color(0xFF111111))) {
-        Box(Modifier.fillMaxSize().padding(top = 72.dp, bottom = 24.dp, start = 12.dp, end = 12.dp), contentAlignment = Alignment.Center) {
-            val m = if (landscape) Modifier.fillMaxWidth().aspectRatio(19.5f / 9f) else Modifier.aspectRatio(9f / 19.5f, matchHeightConstraintsFirst = true)
-            Box(m.clip(RoundedCornerShape(20.dp)).clickable { onDone() }) {
-                ScreensaverContent(state, Modifier.fillMaxSize(), scale = if (landscape) 0.55f else 0.85f)
-            }
+    var landscape by rememberSaveable { mutableStateOf(false) }
+    var controls by rememberSaveable { mutableStateOf(true) }
+    val context = LocalContext.current
+    val activity = context as? Activity
+    val view = LocalView.current
+
+    DisposableEffect(landscape) {
+        activity?.requestedOrientation =
+            if (landscape) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        onDispose { }
+    }
+    DisposableEffect(Unit) {
+        val window = activity?.window
+        val bars = window?.let { WindowCompat.getInsetsController(it, view) }
+        bars?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        bars?.hide(WindowInsetsCompat.Type.systemBars())
+        onDispose {
+            bars?.show(WindowInsetsCompat.Type.systemBars())
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
-        Row(
-            Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+    }
+
+    Box(
+        Modifier.fillMaxSize().background(Color.Black)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { controls = !controls },
+    ) {
+        ScreensaverContent(state, Modifier.fillMaxSize())
+        if (controls) Row(
+            Modifier.align(Alignment.TopCenter).padding(top = 20.dp)
+                .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(50))
+                .padding(horizontal = 6.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Segmented(listOf(false, true), landscape, { if (it) "橫向看看" else "直向" }, { landscape = it }, Modifier.width(220.dp))
+            TextButton(onClick = { landscape = !landscape }) {
+                Text(if (landscape) "轉回直向" else "轉成橫向", color = Color.White)
+            }
             TextButton(onClick = onDone) { Text("關閉", color = Color.White) }
         }
     }
