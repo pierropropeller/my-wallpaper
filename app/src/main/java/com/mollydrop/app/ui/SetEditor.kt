@@ -102,7 +102,7 @@ fun SetEditor(state: AppState, setId: String?, onDone: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
             )
 
-            Column(Modifier.padding(horizontal = 16.dp)) {
+            Column(Modifier.padding(horizontal = 20.dp)) {
                 PhoneFrames(
                     lock = draft.lock, home = draft.home,
                     onChange = { l, h -> draft = draft.copy(lock = l, home = h) },

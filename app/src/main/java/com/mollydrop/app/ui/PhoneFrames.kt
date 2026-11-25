@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -88,16 +90,15 @@ fun PhoneFrames(
     home: ImageSpec?,
     onChange: (lock: ImageSpec?, home: ImageSpec?) -> Unit,
     onUpload: (which: String) -> Unit,
-    frameWidth: Dp = 140.dp,
 ) {
     var selected by rememberSaveable { mutableStateOf(LOCK) }
     val primary = MaterialTheme.colorScheme.primary
 
     @Composable
-    fun Frame(which: String, label: String, spec: ImageSpec?) {
+    fun Frame(which: String, label: String, spec: ImageSpec?, modifier: Modifier) {
         val on = selected == which && spec != null
         Column(
-            Modifier.clip(RoundedCornerShape(16.dp)).clickable {
+            modifier.clip(RoundedCornerShape(16.dp)).clickable {
                 // An empty frame goes straight to the photo picker.
                 selected = which
                 if (spec == null) onUpload(which)
@@ -111,23 +112,26 @@ fun PhoneFrames(
                 fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
             )
             ImagePreview(
-                spec, Modifier.width(frameWidth).aspectRatio(9f / 19.5f),
+                spec, Modifier.fillMaxWidth().aspectRatio(9f / 19.5f),
                 placeholder = "＋\n點一下上載", borderColor = if (on) primary else null,
             )
         }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Frame(LOCK, "鎖屏", lock, Modifier.weight(1f))
+            Frame(HOME, "主畫面", home, Modifier.weight(1f))
+        }
+        OutlinedButton(
+            onClick = { onChange(home, lock) },
+            enabled = lock != null || home != null,
+            shape = RoundedCornerShape(50),
+            modifier = Modifier.align(Alignment.CenterHorizontally),
         ) {
-            Frame(LOCK, "鎖屏", lock)
-            OutlinedIconButton(onClick = { onChange(home, lock) }, enabled = lock != null || home != null) {
-                Icon(Icons.Filled.SwapHoriz, contentDescription = "鎖屏和主畫面對調")
-            }
-            Frame(HOME, "主畫面", home)
+            Icon(Icons.Filled.SwapHoriz, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("對調", fontSize = 13.sp)
         }
 
         val spec = if (selected == LOCK) lock else home

@@ -254,7 +254,7 @@ private fun LookCard(
             SpecialSource.UPLOAD -> PhoneFrames(
                 lock = look.lock, home = look.home,
                 onChange = { l, h -> onChange(look.copy(lock = l, home = h)) },
-                onUpload = onUpload, frameWidth = 92.dp,
+                onUpload = onUpload,
             )
             SpecialSource.SAME_AS_LIGHT -> Unit
         }
