@@ -95,9 +95,13 @@ fun PhoneFrames(
 
     @Composable
     fun Frame(which: String, label: String, spec: ImageSpec?) {
-        val on = selected == which
+        val on = selected == which && spec != null
         Column(
-            Modifier.clip(RoundedCornerShape(16.dp)).clickable { selected = which }.padding(4.dp),
+            Modifier.clip(RoundedCornerShape(16.dp)).clickable {
+                // An empty frame goes straight to the photo picker.
+                selected = which
+                if (spec == null) onUpload(which)
+            }.padding(4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -108,7 +112,7 @@ fun PhoneFrames(
             )
             ImagePreview(
                 spec, Modifier.width(frameWidth).aspectRatio(9f / 19.5f),
-                placeholder = "點一下", borderColor = if (on) primary else null,
+                placeholder = "＋\n點一下上載", borderColor = if (on) primary else null,
             )
         }
     }
@@ -128,7 +132,8 @@ fun PhoneFrames(
 
         val spec = if (selected == LOCK) lock else home
         val set = { s: ImageSpec? -> if (selected == LOCK) onChange(s, home) else onChange(lock, s) }
-        Card(
+        // The edit card only appears once the selected frame has a picture.
+        if (spec != null) Card(
             Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
@@ -138,10 +143,10 @@ fun PhoneFrames(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(if (selected == LOCK) "鎖屏" else "主畫面", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                     OutlinedButton(onClick = { onUpload(selected) }, shape = RoundedCornerShape(10.dp)) {
-                        Text(if (spec == null) "上載圖片" else "更換圖片", fontSize = 13.sp)
+                        Text("更換圖片", fontSize = 13.sp)
                     }
                 }
-                if (spec != null) {
+                run {
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         AlignGrid(spec.align, { set(spec.copy(align = it)) }, cell = 34.dp)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {

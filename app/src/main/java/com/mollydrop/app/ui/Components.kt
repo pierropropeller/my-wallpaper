@@ -194,7 +194,7 @@ fun ImagePreview(spec: ImageSpec?, modifier: Modifier, placeholder: String = "ÈÅ
         contentAlignment = Alignment.Center,
     ) {
         if (spec == null) {
-            Text(placeholder, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(placeholder, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         } else {
             if (spec.fit == FitMode.FIT) {
                 // Same look as the real wallpaper: blurred copy behind the whole picture.
