@@ -125,9 +125,9 @@ fun PhoneFrames(
             Frame(LOCK, "鎖屏", lock, Modifier.weight(1f))
             Frame(HOME, "主畫面", home, Modifier.weight(1f))
         }
-        OutlinedButton(
+        // Nothing to swap until at least one picture is in.
+        if (lock != null || home != null) OutlinedButton(
             onClick = { onChange(home, lock) },
-            enabled = lock != null || home != null,
             shape = RoundedCornerShape(50),
             modifier = Modifier.align(Alignment.CenterHorizontally),
         ) {
