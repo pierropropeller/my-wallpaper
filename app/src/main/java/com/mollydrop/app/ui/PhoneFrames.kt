@@ -88,7 +88,7 @@ fun PhoneFrames(
     home: ImageSpec?,
     onChange: (lock: ImageSpec?, home: ImageSpec?) -> Unit,
     onUpload: (which: String) -> Unit,
-    frameWidth: Dp = 104.dp,
+    frameWidth: Dp = 140.dp,
 ) {
     var selected by rememberSaveable { mutableStateOf(LOCK) }
     val primary = MaterialTheme.colorScheme.primary
