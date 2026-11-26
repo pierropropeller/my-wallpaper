@@ -63,6 +63,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -148,8 +151,9 @@ fun ScreensaverContent(
 
         // Tiny drift every minute so OLED pixels don't burn in (not while editing).
         val burn = state.toggles.burnInShift && editor == null
-        val shift: Dp = if (burn) (((now.minute * 7) % 17) - 8).dp * scale else 0.dp
-        val shiftY: Dp = if (burn) (((now.minute * 11) % 13) - 6).dp * scale else 0.dp
+        // Glide slowly to the new spot instead of jumping, so it isn't noticeable.
+        val shift: Dp by animateDpAsState(if (burn) (((now.minute * 7) % 17) - 8).dp * scale else 0.dp, tween(20_000, easing = LinearEasing), label = "bx")
+        val shiftY: Dp by animateDpAsState(if (burn) (((now.minute * 11) % 13) - 6).dp * scale else 0.dp, tween(20_000, easing = LinearEasing), label = "by")
 
         val countdown = remember(state.countdown, state.hkHolidays, now.toLocalDate(), now.hour) {
             runCatching { WorkDays.compute(state.countdown, state, now) }.getOrNull()
@@ -344,14 +348,36 @@ private fun Clock(state: AppState, now: LocalDateTime, scale: Float, small: Bool
         if (!cfg.use24h) {
             Text(DateText.ampm(now), style = shadowed(size * 0.22f, Fonts.family(cfg.font)), modifier = Modifier.padding(end = 6.dp * scale, bottom = (base * 0.08f * scale).dp))
         }
-        Text(main, style = shadowed(size, Fonts.family(cfg.font)), maxLines = 1)
+        FixedDigits(main, shadowed(size, Fonts.family(cfg.font)))
         if (sec != null) {
-            Text(
+            FixedDigits(
                 sec,
-                style = shadowed(size * 0.42f, Fonts.family(cfg.font)),
-                color = Color.White.copy(alpha = 0.7f),
-                modifier = Modifier.padding(start = 4.dp * scale, bottom = (base * 0.1f * scale).dp),
+                shadowed(size * 0.42f, Fonts.family(cfg.font)).copy(color = Color.White.copy(alpha = 0.7f)),
+                Modifier.padding(start = 4.dp * scale, bottom = (base * 0.1f * scale).dp),
             )
+        }
+    }
+}
+
+/**
+ * Draws a time string with every digit in a box as wide as the widest digit,
+ * so the clock never changes width (and never wobbles) when the minute ticks.
+ */
+@Composable
+private fun FixedDigits(text: String, style: TextStyle, modifier: Modifier = Modifier) {
+    val st = style.copy(fontFeatureSettings = "tnum")
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val cell = remember(st, density) {
+        with(density) { (0..9).maxOf { measurer.measure(it.toString(), st, maxLines = 1).size.width }.toDp() }
+    }
+    Row(modifier, verticalAlignment = Alignment.Bottom) {
+        text.forEach { ch ->
+            if (ch.isDigit()) {
+                Box(Modifier.width(cell), contentAlignment = Alignment.BottomCenter) { Text(ch.toString(), style = st, maxLines = 1, softWrap = false) }
+            } else {
+                Text(ch.toString(), style = st, maxLines = 1, softWrap = false)
+            }
         }
     }
 }

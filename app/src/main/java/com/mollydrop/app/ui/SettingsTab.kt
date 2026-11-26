@@ -81,7 +81,7 @@ fun SettingsTab(state: AppState, openLog: () -> Unit) {
                 Store.update { it.copy(toggles = it.toggles.copy(dreamEnabled = v)) }
                 MollyApp.setDreamEnabled(context, v)
             }
-            SwitchRow("屏保防烙印微移", "每分鐘移動幾個像素", t.burnInShift) { v -> Store.update { it.copy(toggles = it.toggles.copy(burnInShift = v)) } }
+            SwitchRow("屏保防烙印微移", "整個畫面每分鐘慢慢挪幾個像素", t.burnInShift) { v -> Store.update { it.copy(toggles = it.toggles.copy(burnInShift = v)) } }
             SwitchRow("換圖失敗時通知我", null, t.notifyOnFail) { v ->
                 Store.update { it.copy(toggles = it.toggles.copy(notifyOnFail = v)) }
                 if (v && Build.VERSION.SDK_INT >= 33) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
