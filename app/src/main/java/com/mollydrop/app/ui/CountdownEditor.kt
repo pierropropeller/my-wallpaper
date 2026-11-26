@@ -21,7 +21,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -88,6 +91,23 @@ fun CountdownEditor(state: AppState, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     val c = state.countdown
     fun upd(f: (CountdownCfg) -> CountdownCfg) = Store.update { it.copy(countdown = f(it.countdown)) }
+    var timeFor by remember { mutableStateOf<String?>(null) }
+    timeFor?.let { which ->
+        val cur = if (which == "start") state.countdown.dayStartMin else state.countdown.dayEndMin
+        val tp = rememberTimePickerState(initialHour = cur / 60, initialMinute = cur % 60, is24Hour = true)
+        AlertDialog(
+            onDismissRequest = { timeFor = null },
+            confirmButton = {
+                TextButton(onClick = {
+                    val m = tp.hour * 60 + tp.minute
+                    upd { if (which == "start") it.copy(dayStartMin = m) else it.copy(dayEndMin = m) }
+                    timeFor = null
+                }) { Text("好") }
+            },
+            dismissButton = { TextButton(onClick = { timeFor = null }) { Text("取消") } },
+            text = { TimePicker(tp) },
+        )
+    }
 
     var pickFor by remember { mutableStateOf<String?>(null) } // "start" | "end" | "extra"
     var showHolidays by remember { mutableStateOf(false) }
@@ -136,6 +156,12 @@ fun CountdownEditor(state: AppState, onDone: () -> Unit) {
                 }
                 LabeledRow("今天幾點後算已上班") {
                     Picker(listOf(0, 9, 12, 13, 17, 18, 19), c.countTodayFromHour, { if (it == 0) "一開始就算" else "$it:00" }) { v -> upd { it.copy(countTodayFromHour = v) } }
+                }
+                LabeledRow("每日開始時間") {
+                    OutlinedButton(onClick = { timeFor = "start" }) { Text(hm(c.dayStartMin)) }
+                }
+                LabeledRow("每日結束時間") {
+                    OutlinedButton(onClick = { timeFor = "end" }) { Text(hm(c.dayEndMin)) }
                 }
             }
 
@@ -259,3 +285,5 @@ private fun NumberField(value: Float, onChange: (Float) -> Unit, modifier: Modif
         modifier = modifier,
     )
 }
+
+private fun hm(min: Int) = "%02d:%02d".format(min / 60, min % 60)

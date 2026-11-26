@@ -33,7 +33,8 @@ class MollyDream : DreamService(), LifecycleOwner, SavedStateRegistryOwner {
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        isInteractive = false
+        // Interactive so the stress button / countdown toggle can be tapped; a tap on empty space closes it.
+        isInteractive = true
         isFullscreen = true
         isScreenBright = false
 
@@ -42,7 +43,7 @@ class MollyDream : DreamService(), LifecycleOwner, SavedStateRegistryOwner {
             setViewTreeSavedStateRegistryOwner(this@MollyDream)
             setContent {
                 val state by Store.state.collectAsStateWithLifecycle()
-                ScreensaverContent(state)
+                ScreensaverContent(state, onBackgroundTap = { finish() })
             }
         }
         setContentView(view)

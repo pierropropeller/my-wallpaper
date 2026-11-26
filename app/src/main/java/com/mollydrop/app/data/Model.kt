@@ -70,6 +70,71 @@ data class SpecialDay(
     val yearly get() = year == null
 }
 
+/** What one of the five screensaver slots shows. */
+@Serializable
+enum class SaverItem(val label: String) {
+    CLOCK("時鐘"), DATE("日期"), QUOTE("摘錄"), COUNTDOWN("倒數"), STRESS("解壓"), NONE("留空"),
+}
+
+/** The five rows of the screensaver. 頂部 / 底部 only hold one line of text. */
+@Serializable
+enum class Slot(val label: String, val textOnly: Boolean) {
+    TOP("頂部", true), UPPER("上方", false), CENTER("正中", false), LOWER("下方", false), BOTTOM("底部", true),
+}
+
+@Serializable
+data class SaverLayout(
+    val items: Map<Slot, SaverItem> = mapOf(
+        Slot.TOP to SaverItem.COUNTDOWN,
+        Slot.UPPER to SaverItem.NONE,
+        Slot.CENTER to SaverItem.CLOCK,
+        Slot.LOWER to SaverItem.DATE,
+        Slot.BOTTOM to SaverItem.QUOTE,
+    ),
+    /** 0..1: where 上方 / 下方 sit in the free space between their neighbours. */
+    val upperPos: Float = 0.5f,
+    val lowerPos: Float = 0.5f,
+) {
+    fun at(slot: Slot): SaverItem = items[slot] ?: SaverItem.NONE
+
+    /** Each thing shows once: putting it here empties the slot it was in. */
+    fun put(slot: Slot, item: SaverItem): SaverLayout {
+        val next = items.toMutableMap()
+        if (item != SaverItem.NONE) next.keys.toList().forEach { if (next[it] == item) next[it] = SaverItem.NONE }
+        next[slot] = item
+        return copy(items = next)
+    }
+}
+
+@Serializable
+enum class TextSize(val label: String, val sp: Int) { S("小", 14), M("中", 18), L("大", 24) }
+
+@Serializable
+data class DateCfg(
+    val size: TextSize = TextSize.M,
+    val font: FontChoice = FontChoice.THIN,
+)
+
+@Serializable
+enum class StressLook(val label: String) { FACE("圓臉"), KAO("顏文字") }
+
+@Serializable
+enum class Speed(val label: String, val stepMs: Long) { SLOW("慢", 3200), MID("中", 1800), FAST("快", 900) }
+
+/** The stress-relief button: tap it to cheer it up, it slowly gets sad again. */
+@Serializable
+data class StressCfg(
+    val look: StressLook = StressLook.FACE,
+    /** Normal / after a few taps / after many taps. */
+    val kaos: List<String> = listOf("(´・ω・`)", "(・ω・)", "(*≧艸≦)"),
+    val size: TextSize = TextSize.M,
+    val decay: Speed = Speed.MID,
+)
+
+/** What the countdown progress bar shows. */
+@Serializable
+enum class BarMode(val label: String) { YEAR("全年"), DAY("本日"), TOGGLE("點擊切換") }
+
 /** Where the charging screensaver gets its background from. */
 @Serializable
 enum class SaverBg(val label: String) {
@@ -85,6 +150,9 @@ data class SaverCfg(
     val custom: ImageSpec? = null,
     /** 0f..0.8f black overlay on the background so widgets stay readable. */
     val dim: Float = 0.3f,
+    val layout: SaverLayout = SaverLayout(),
+    val date: DateCfg = DateCfg(),
+    val stress: StressCfg = StressCfg(),
 )
 
 /** Index 0 = Monday … 6 = Sunday. Value = set id or null (keep current wallpaper). */
@@ -182,6 +250,12 @@ data class CountdownCfg(
     val texts: List<WorkText> = listOf(WorkText.PERCENT, WorkText.WORKED, WorkText.LEFT),
     val style: CountdownStyle = CountdownStyle.PROGRESS,
     val font: FontChoice = FontChoice.DEFAULT,
+    val bar: BarMode = BarMode.YEAR,
+    /** 0.4..1 of the screen width. */
+    val barWidth: Float = 1f,
+    /** Daily progress runs from this minute of the day to [dayEndMin]. */
+    val dayStartMin: Int = 9 * 60,
+    val dayEndMin: Int = 18 * 60,
 )
 
 /** Kill switches. */

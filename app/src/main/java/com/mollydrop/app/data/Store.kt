@@ -44,7 +44,11 @@ object Store {
             if (loaded) return
             appContext = context.applicationContext
             _state.value = runCatching {
-                if (stateFile.exists()) json.decodeFromString(AppState.serializer(), stateFile.readText()) else AppState()
+                if (stateFile.exists()) {
+                    val text = stateFile.readText()
+                    val st = json.decodeFromString(AppState.serializer(), text)
+                    if ("\"layout\"" in text) st else migrateLayout(st)
+                } else AppState()
             }.getOrElse {
                 log("讀取設定失敗，改用預設值：${it.message}")
                 AppState()
@@ -122,4 +126,14 @@ object Store {
         set(v) { prefs.edit().putString("lastAppliedAt", v).apply() }
 
     fun newId(): String = UUID.randomUUID().toString().take(8)
+
+    /** Older versions had on/off switches instead of the five-slot layout. */
+    private fun migrateLayout(st: AppState): AppState {
+        var l = SaverLayout()
+        if (!st.countdown.enabled) l = l.put(Slot.TOP, SaverItem.NONE)
+        if (!st.clock.enabled) l = l.put(Slot.CENTER, SaverItem.NONE)
+        if (!st.quote.enabled) l = l.put(Slot.BOTTOM, SaverItem.NONE)
+        if (st.countdown.enabled && st.countdown.style != CountdownStyle.PILL) l = l.put(Slot.TOP, SaverItem.NONE).put(Slot.UPPER, SaverItem.COUNTDOWN)
+        return st.copy(saver = st.saver.copy(layout = l, date = DateCfg(font = st.clock.font)))
+    }
 }

@@ -44,6 +44,12 @@ import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
@@ -192,16 +198,34 @@ fun ImagePreview(
     borderColor: Color? = null,
     emptyIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
 ) {
+    val dash = MaterialTheme.colorScheme.outlineVariant
     Box(
-        modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .border(3.dp, borderColor ?: MaterialTheme.colorScheme.onSurface, RoundedCornerShape(14.dp)),
+        if (spec == null) {
+            // Empty frame: light dashed outline on a neutral fill, like the mockup.
+            modifier
+                .clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .drawBehind {
+                    val w = 2.dp.toPx()
+                    drawRoundRect(
+                        color = borderColor ?: dash,
+                        topLeft = Offset(w / 2, w / 2),
+                        size = Size(size.width - w, size.height - w),
+                        cornerRadius = CornerRadius(14.dp.toPx() - w / 2),
+                        style = Stroke(width = w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))),
+                    )
+                }
+        } else {
+            modifier
+                .clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .border(3.dp, borderColor ?: MaterialTheme.colorScheme.onSurface, RoundedCornerShape(14.dp))
+        },
         contentAlignment = Alignment.Center,
     ) {
         if (spec == null) {
             if (emptyIcon != null) {
-                Icon(emptyIcon, contentDescription = placeholder, modifier = Modifier.size(36.dp), tint = MaterialTheme.colorScheme.outline)
+                Icon(emptyIcon, contentDescription = placeholder, modifier = Modifier.size(32.dp), tint = MaterialTheme.colorScheme.outline)
             } else {
                 Text(placeholder, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

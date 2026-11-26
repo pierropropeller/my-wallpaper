@@ -3,6 +3,22 @@
 package com.mollydrop.app.ui
 
 import android.content.Intent
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.font.FontWeight
+import com.mollydrop.app.core.Fonts
+import com.mollydrop.app.data.BarMode
+import com.mollydrop.app.data.CountdownCfg
+import com.mollydrop.app.data.SaverCfg
+import com.mollydrop.app.data.SaverItem
+import com.mollydrop.app.data.Slot
+import com.mollydrop.app.data.Speed
+import com.mollydrop.app.data.StressCfg
+import com.mollydrop.app.data.StressLook
+import com.mollydrop.app.data.TextSize
+import kotlin.math.roundToInt
 import android.app.Activity
 import android.content.pm.ActivityInfo
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -88,50 +104,44 @@ fun ScreensaverTab(state: AppState, open: (String) -> Unit) {
             Store.cleanupImages()
         }
     }
-    fun clock(f: (ClockCfg) -> ClockCfg) = Store.update { it.copy(clock = f(it.clock)) }
+    // null = editing the background (also what you get when you first open the tab).
+    var selName by rememberSaveable { mutableStateOf<String?>(null) }
+    val sel = selName?.let { n -> Slot.entries.firstOrNull { it.name == n } }
+    val primary = MaterialTheme.colorScheme.primary
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        ScreenTitle("屏保", "只有充電時才會出現的畫面，跟鎖屏壁紙分開設定")
+        ScreenTitle("屏保")
 
-        // ---- preview + background ----
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        // ---- editable preview: same size as the phone frames in 編輯套組 ----
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val w = (maxWidth - 36.dp) / 2 - 8.dp
+            val h = w * (19.5f / 9f)
+            val screenH = LocalConfiguration.current.screenHeightDp.coerceAtLeast(1)
             Box(
                 Modifier
-                    .width(120.dp)
-                    .aspectRatio(9f / 19.5f)
+                    .align(Alignment.Center)
+                    .width(w)
+                    .height(h)
                     .clip(RoundedCornerShape(16.dp))
-                    .background(Color.Black)
-                    .clickable { open(Sub.PREVIEW) },
-            ) { ScreensaverContent(state, Modifier.fillMaxSize(), scale = 0.33f) }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("背景用哪張", fontSize = 14.sp)
-                SaverBg.entries.forEach { bg ->
-                    Row(
-                        Modifier.fillMaxWidth().clickable {
-                            if (bg == SaverBg.CUSTOM && state.saver.custom == null) {
-                                customPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                            } else {
-                                Store.update { it.copy(saver = it.saver.copy(bg = bg)) }
+                    .border(3.dp, if (sel == null) primary else MaterialTheme.colorScheme.onSurface, RoundedCornerShape(16.dp)),
+            ) {
+                ScreensaverContent(
+                    state, Modifier.fillMaxSize(), scale = h.value / screenH,
+                    onBackgroundTap = { selName = null },
+                    editor = SaverEditor(
+                        selected = sel,
+                        onSelect = { selName = it.name },
+                        onMove = { slot, p ->
+                            Store.update { st ->
+                                val l = st.saver.layout
+                                st.copy(saver = st.saver.copy(layout = if (slot == Slot.UPPER) l.copy(upperPos = p) else l.copy(lowerPos = p)))
                             }
                         },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(selected = state.saver.bg == bg, onClick = null, modifier = Modifier.size(36.dp))
-                        Text(bg.label, fontSize = 13.sp)
-                    }
-                }
-                if (state.saver.bg == SaverBg.CUSTOM) {
-                    TextButton(onClick = { customPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
-                        Text("換自訂圖")
-                    }
-                }
-                Text("調暗 ${(state.saver.dim * 100).toInt()}%", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Slider(
-                    value = state.saver.dim, valueRange = 0f..0.8f, steps = 7,
-                    onValueChange = { v -> Store.update { it.copy(saver = it.saver.copy(dim = v)) } },
+                    ),
                 )
             }
         }
+
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { open(Sub.PREVIEW) }, modifier = Modifier.weight(1f)) { Text("全屏預覽") }
             OutlinedButton(
@@ -143,89 +153,189 @@ fun ScreensaverTab(state: AppState, open: (String) -> Unit) {
             ) { Text("設為系統屏保") }
         }
 
-        // ---- clock ----
+        // ---- one thing at a time ----
         SectionCard {
-            CardHeader("數字時鐘", state.clock.enabled) { v -> clock { it.copy(enabled = v) } }
-            if (state.clock.enabled) {
-                LabeledRow("大小") {
-                    Segmented(ClockSize.entries.toList(), state.clock.size, { it.label }, { v -> clock { it.copy(size = v) } }, Modifier.width(180.dp))
-                }
-                LabeledRow("字體") { Picker(FontChoice.entries.toList(), state.clock.font, { it.label }) { v -> clock { it.copy(font = v) } } }
-                SwitchRow("顯示秒數", checked = state.clock.showSeconds) { v -> clock { it.copy(showSeconds = v) } }
-                SwitchRow("24 小時制", checked = state.clock.use24h) { v -> clock { it.copy(use24h = v) } }
-                Text("日期顯示", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(sel?.label ?: "背景", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            if (sel == null) {
+                BackgroundPanel(state) { customPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+            } else {
+                val item = state.saver.layout.at(sel)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(state.clock.showYear, { clock { it.copy(showYear = !it.showYear) } }, { Text("年") })
-                    FilterChip(state.clock.showMonthDay, { clock { it.copy(showMonthDay = !it.showMonthDay) } }, { Text("月日") })
-                    FilterChip(state.clock.showWeekday, { clock { it.copy(showWeekday = !it.showWeekday) } }, { Text("星期幾") })
-                    FilterChip(state.clock.showLunar, { clock { it.copy(showLunar = !it.showLunar) } }, { Text("農曆") })
-                }
-            }
-        }
-
-        // ---- quote ----
-        SectionCard {
-            val q = state.quote
-            CardHeader("摘錄", q.enabled) { v -> Store.update { it.copy(quote = it.quote.copy(enabled = v)) } }
-            if (q.enabled) {
-                LabeledRow("句子清單") {
-                    OutlinedButton(onClick = { open(Sub.QUOTES) }) { Text("${q.quotes.size} 句 · 編輯 / 匯入", fontSize = 13.sp) }
-                }
-                LabeledRow("播放方式") {
-                    Segmented(QuoteMode.entries.toList(), q.mode, { it.label }, { v -> Store.update { it.copy(quote = it.quote.copy(mode = v)) } }, Modifier.width(200.dp))
-                }
-                if (q.mode == QuoteMode.PINNED && q.quotes.isNotEmpty()) {
-                    LabeledRow("固定哪一句") {
-                        Picker(q.quotes.indices.toList(), q.pinnedIndex.coerceIn(0, q.quotes.lastIndex), { q.quotes[it] }) { i ->
-                            Store.update { it.copy(quote = it.quote.copy(pinnedIndex = i)) }
-                        }
-                    }
-                } else {
-                    LabeledRow("刷新間隔") {
-                        Picker(intervals, intervals.firstOrNull { it.first == q.intervalMinutes } ?: intervals[4], { it.second }) { v ->
-                            Store.update { it.copy(quote = it.quote.copy(intervalMinutes = v.first)) }
-                        }
+                    SaverItem.entries.forEach { it ->
+                        FilterChip(item == it, {
+                            Store.update { st -> st.copy(saver = st.saver.copy(layout = st.saver.layout.put(sel, it))) }
+                        }, { Text(it.label) })
                     }
                 }
-                LabeledRow("字體") { Picker(FontChoice.entries.toList(), q.font, { it.label }) { v -> Store.update { it.copy(quote = it.quote.copy(font = v)) } } }
-            }
-        }
-
-        // ---- resignation countdown ----
-        SectionCard {
-            val c = state.countdown
-            CardHeader(c.title, c.enabled) { v -> Store.update { it.copy(countdown = it.countdown.copy(enabled = v)) } }
-            if (c.enabled) {
-                val now = rememberNow()
-                val stats = remember(c, state.hkHolidays, now) { runCatching { WorkDays.compute(c, state, now) }.getOrNull() }
-                if (stats == null) {
-                    Text("還沒設定上班日期。", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                } else {
-                    WorkSummary(stats)
+                val small = sel.textOnly
+                when (item) {
+                    SaverItem.CLOCK -> ClockPanel(state, small)
+                    SaverItem.DATE -> DatePanel(state, small)
+                    SaverItem.QUOTE -> QuotePanel(state, open)
+                    SaverItem.COUNTDOWN -> CountdownPanel(state, small, open)
+                    SaverItem.STRESS -> StressPanel(state, small)
+                    SaverItem.NONE -> Unit
                 }
-                OutlinedButton(onClick = { open(Sub.COUNTDOWNS) }, modifier = Modifier.fillMaxWidth()) { Text("設定上班日期 / 假期") }
-                Text("樣式", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CountdownStyle.entries.forEach { s ->
-                        FilterChip(c.style == s, { Store.update { it.copy(countdown = it.countdown.copy(style = s)) } }, { Text(s.label) })
-                    }
-                }
-                Text("屏保上顯示（可多選）", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    WorkText.entries.forEach { t ->
-                        val on = t in c.texts
-                        FilterChip(on, {
-                            Store.update { st ->
-                                val list = if (on) st.countdown.texts - t else st.countdown.texts + t
-                                st.copy(countdown = st.countdown.copy(texts = list))
-                            }
-                        }, { Text(stats?.let { WorkDays.text(t, it) } ?: t.label) })
-                    }
-                }
-                LabeledRow("字體") { Picker(FontChoice.entries.toList(), c.font, { it.label }) { v -> Store.update { it.copy(countdown = it.countdown.copy(font = v)) } } }
             }
         }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+/** Font choices as pills, each written in its own font. */
+@Composable
+private fun FontPills(selected: FontChoice, onSelect: (FontChoice) -> Unit) {
+    Text("字體", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FontChoice.entries.forEach { f ->
+            FilterChip(f == selected, { onSelect(f) }, { Text(f.label, fontFamily = Fonts.family(f)) })
+        }
+    }
+}
+
+private fun saver(f: (SaverCfg) -> SaverCfg) = Store.update { it.copy(saver = f(it.saver)) }
+
+@Composable
+private fun BackgroundPanel(state: AppState, pickCustom: () -> Unit) {
+    SaverBg.entries.forEach { bg ->
+        Row(
+            Modifier.fillMaxWidth().clickable {
+                if (bg == SaverBg.CUSTOM && state.saver.custom == null) pickCustom() else saver { it.copy(bg = bg) }
+            },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RadioButton(selected = state.saver.bg == bg, onClick = null, modifier = Modifier.size(36.dp))
+            Text(bg.label, fontSize = 14.sp)
+        }
+    }
+    if (state.saver.bg == SaverBg.CUSTOM) TextButton(onClick = pickCustom) { Text("換自訂圖") }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("調暗", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Slider(
+            value = state.saver.dim, valueRange = 0f..0.8f, steps = 7,
+            onValueChange = { v -> saver { it.copy(dim = v) } },
+            modifier = Modifier.weight(1f),
+        )
+        Text("${(state.saver.dim * 100).roundToInt()}%", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun ClockPanel(state: AppState, small: Boolean) {
+    fun clock(f: (ClockCfg) -> ClockCfg) = Store.update { it.copy(clock = f(it.clock)) }
+    if (!small) LabeledRow("大小") {
+        Segmented(ClockSize.entries.toList(), state.clock.size, { it.label }, { v -> clock { it.copy(size = v) } }, Modifier.width(180.dp))
+    }
+    FontPills(state.clock.font) { v -> clock { it.copy(font = v) } }
+    SwitchRow("顯示秒數", checked = state.clock.showSeconds) { v -> clock { it.copy(showSeconds = v) } }
+    SwitchRow("24 小時制", checked = state.clock.use24h) { v -> clock { it.copy(use24h = v) } }
+}
+
+@Composable
+private fun DatePanel(state: AppState, small: Boolean) {
+    fun clock(f: (ClockCfg) -> ClockCfg) = Store.update { it.copy(clock = f(it.clock)) }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(state.clock.showYear, { clock { it.copy(showYear = !it.showYear) } }, { Text("年") })
+        FilterChip(state.clock.showMonthDay, { clock { it.copy(showMonthDay = !it.showMonthDay) } }, { Text("月日") })
+        FilterChip(state.clock.showWeekday, { clock { it.copy(showWeekday = !it.showWeekday) } }, { Text("星期幾") })
+        FilterChip(state.clock.showLunar, { clock { it.copy(showLunar = !it.showLunar) } }, { Text("農曆") })
+    }
+    if (!small) LabeledRow("大小") {
+        Segmented(TextSize.entries.toList(), state.saver.date.size, { it.label }, { v -> saver { it.copy(date = it.date.copy(size = v)) } }, Modifier.width(180.dp))
+    }
+    FontPills(state.saver.date.font) { v -> saver { it.copy(date = it.date.copy(font = v)) } }
+}
+
+@Composable
+private fun QuotePanel(state: AppState, open: (String) -> Unit) {
+    val q = state.quote
+    LabeledRow("句子") {
+        OutlinedButton(onClick = { open(Sub.QUOTES) }) { Text("${q.quotes.size} 句 · 編輯", fontSize = 13.sp) }
+    }
+    LabeledRow("播放方式") {
+        Segmented(QuoteMode.entries.toList(), q.mode, { it.label }, { v -> Store.update { it.copy(quote = it.quote.copy(mode = v)) } }, Modifier.width(200.dp))
+    }
+    if (q.mode == QuoteMode.PINNED && q.quotes.isNotEmpty()) {
+        LabeledRow("固定哪一句") {
+            Picker(q.quotes.indices.toList(), q.pinnedIndex.coerceIn(0, q.quotes.lastIndex), { q.quotes[it] }) { i ->
+                Store.update { it.copy(quote = it.quote.copy(pinnedIndex = i)) }
+            }
+        }
+    } else {
+        LabeledRow("刷新間隔") {
+            Picker(intervals, intervals.firstOrNull { it.first == q.intervalMinutes } ?: intervals[4], { it.second }) { v ->
+                Store.update { it.copy(quote = it.quote.copy(intervalMinutes = v.first)) }
+            }
+        }
+    }
+    FontPills(q.font) { v -> Store.update { it.copy(quote = it.quote.copy(font = v)) } }
+}
+
+@Composable
+private fun CountdownPanel(state: AppState, small: Boolean, open: (String) -> Unit) {
+    val c = state.countdown
+    fun upd(f: (CountdownCfg) -> CountdownCfg) = Store.update { it.copy(countdown = f(it.countdown)) }
+    val now = rememberNow()
+    val stats = remember(c, state, now) { runCatching { WorkDays.compute(c, state, now) }.getOrNull() }
+    if (!small) {
+        LabeledRow("進度條") {
+            Segmented(BarMode.entries.toList(), c.bar, { it.label }, { v -> upd { it.copy(bar = v) } }, Modifier.width(220.dp))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("寬度", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Slider(
+                value = c.barWidth, valueRange = 0.4f..1f, steps = 11,
+                onValueChange = { v -> upd { it.copy(barWidth = v) } },
+                modifier = Modifier.weight(1f),
+            )
+            Text("${(c.barWidth * 100).roundToInt()}%", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    Text("顯示內容", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        WorkText.entries.forEach { t ->
+            val on = t in c.texts
+            FilterChip(on, {
+                Store.update { st ->
+                    val list = if (on) st.countdown.texts - t else st.countdown.texts + t
+                    st.copy(countdown = st.countdown.copy(texts = list))
+                }
+            }, { Text(stats?.let { WorkDays.text(t, it) } ?: t.label) })
+        }
+    }
+    FontPills(c.font) { v -> upd { it.copy(font = v) } }
+    OutlinedButton(onClick = { open(Sub.COUNTDOWNS) }, modifier = Modifier.fillMaxWidth()) { Text("設定上班日期 / 假期") }
+}
+
+@Composable
+private fun StressPanel(state: AppState, small: Boolean) {
+    val s = state.saver.stress
+    fun upd(f: (StressCfg) -> StressCfg) = saver { it.copy(stress = f(it.stress)) }
+    if (!small) LabeledRow("樣子") {
+        Segmented(StressLook.entries.toList(), s.look, { it.label }, { v -> upd { it.copy(look = v) } }, Modifier.width(180.dp))
+    }
+    if (small || s.look == StressLook.KAO) {
+        listOf("平時", "點幾下", "點好多下").forEachIndexed { i, label ->
+            OutlinedTextField(
+                value = s.kaos.getOrElse(i) { "" },
+                onValueChange = { v ->
+                    upd { st ->
+                        val list = st.kaos.toMutableList()
+                        while (list.size < 3) list += ""
+                        list[i] = v
+                        st.copy(kaos = list)
+                    }
+                },
+                label = { Text(label) }, singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+    if (!small) LabeledRow("大小") {
+        Segmented(TextSize.entries.toList(), s.size, { it.label }, { v -> upd { it.copy(size = v) } }, Modifier.width(180.dp))
+    }
+    LabeledRow("變回去速度") {
+        Segmented(Speed.entries.toList(), s.decay, { it.label }, { v -> upd { it.copy(decay = v) } }, Modifier.width(180.dp))
     }
 }
 
@@ -257,11 +367,8 @@ fun PreviewScreen(state: AppState, onDone: () -> Unit) {
         }
     }
 
-    Box(
-        Modifier.fillMaxSize().background(Color.Black)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { controls = !controls },
-    ) {
-        ScreensaverContent(state, Modifier.fillMaxSize())
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        ScreensaverContent(state, Modifier.fillMaxSize(), onBackgroundTap = { controls = !controls })
         if (controls) Row(
             Modifier.align(Alignment.TopCenter).padding(top = 20.dp)
                 .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(50))

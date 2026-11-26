@@ -1,9 +1,17 @@
 package com.mollydrop.app.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,55 +19,105 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DragIndicator
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Fill
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.mollydrop.app.core.WorkDays
-import com.mollydrop.app.core.WorkStats
 import com.mollydrop.app.core.DateText
 import com.mollydrop.app.core.Fonts
 import com.mollydrop.app.core.Today
+import com.mollydrop.app.core.WorkDays
+import com.mollydrop.app.core.WorkStats
 import com.mollydrop.app.data.AppState
-import com.mollydrop.app.data.CountdownStyle
-import com.mollydrop.app.data.WorkText
+import com.mollydrop.app.data.BarMode
+import com.mollydrop.app.data.CountdownCfg
 import com.mollydrop.app.data.FitMode
 import com.mollydrop.app.data.QuoteMode
+import com.mollydrop.app.data.SaverItem
+import com.mollydrop.app.data.Slot
+import com.mollydrop.app.data.StressCfg
+import com.mollydrop.app.data.StressLook
+import com.mollydrop.app.data.TextSize
+import com.mollydrop.app.data.WorkText
 import kotlinx.coroutines.delay
 import java.io.File
 import java.time.LocalDateTime
+import kotlin.math.max
+import kotlin.math.roundToInt
 import kotlin.random.Random
 
+/** Hooks for the 屏保 tab: tap a slot to edit it, drag 上方 / 下方 up and down. */
+class SaverEditor(
+    val selected: Slot?,
+    val onSelect: (Slot) -> Unit,
+    /** New 0..1 position for 上方 / 下方, sent when the drag ends. */
+    val onMove: (Slot, Float) -> Unit,
+)
+
+private val pink = Color(0xFFF2B8CB)
+
 /**
- * The charging screensaver. Used by the real DreamService and by the in-app preview
- * (scale < 1 shrinks every text size so it fits a small preview card).
+ * The charging screensaver: five slots (頂部 / 上方 / 正中 / 下方 / 底部) stacked down the screen.
+ * Used by the real DreamService, the full-screen preview and the small editor in the 屏保 tab
+ * (scale < 1 shrinks everything to fit).
  */
 @Composable
-fun ScreensaverContent(state: AppState, modifier: Modifier = Modifier, scale: Float = 1f) {
+fun ScreensaverContent(
+    state: AppState,
+    modifier: Modifier = Modifier,
+    scale: Float = 1f,
+    onBackgroundTap: (() -> Unit)? = null,
+    editor: SaverEditor? = null,
+) {
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -67,9 +125,15 @@ fun ScreensaverContent(state: AppState, modifier: Modifier = Modifier, scale: Fl
             delay(1000L - (System.currentTimeMillis() % 1000L))
         }
     }
+    val bgTap by rememberUpdatedState(onBackgroundTap)
 
-    BoxWithConstraints(modifier.background(Color.Black)) {
+    BoxWithConstraints(
+        modifier
+            .background(Color.Black)
+            .pointerInput(Unit) { detectTapGestures { bgTap?.invoke() } },
+    ) {
         val landscape = maxWidth > maxHeight
+        val frameH = maxHeight
         val bg = Today.screensaverBackground(state)
         if (bg != null) {
             AsyncImage(
@@ -82,58 +146,183 @@ fun ScreensaverContent(state: AppState, modifier: Modifier = Modifier, scale: Fl
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = state.saver.dim)))
         }
 
-        // Tiny drift every minute so OLED pixels don't burn in.
-        val shift: Dp = if (state.toggles.burnInShift) (((now.minute * 7) % 17) - 8).dp * scale else 0.dp
-        val shiftY: Dp = if (state.toggles.burnInShift) (((now.minute * 11) % 13) - 6).dp * scale else 0.dp
+        // Tiny drift every minute so OLED pixels don't burn in (not while editing).
+        val burn = state.toggles.burnInShift && editor == null
+        val shift: Dp = if (burn) (((now.minute * 7) % 17) - 8).dp * scale else 0.dp
+        val shiftY: Dp = if (burn) (((now.minute * 11) % 13) - 6).dp * scale else 0.dp
 
         val countdown = remember(state.countdown, state.hkHolidays, now.toLocalDate(), now.hour) {
-            if (state.countdown.enabled) runCatching { WorkDays.compute(state.countdown, state, now) }.getOrNull() else null
+            runCatching { WorkDays.compute(state.countdown, state, now) }.getOrNull()
         }
-        val style = state.countdown.style
 
-        Box(Modifier.fillMaxSize().offset(shift, shiftY)) {
-            // Countdown pill: top centre (portrait) / top right (landscape)
-            if (countdown != null && style == CountdownStyle.PILL) {
-                Box(
-                    Modifier
-                        .align(if (landscape) Alignment.TopEnd else Alignment.TopCenter)
-                        .padding(top = (if (landscape) 20 else 56).dp * scale, end = if (landscape) 24.dp * scale else 0.dp),
-                ) { CountdownPill(countdown, state, scale) }
-            }
+        val layout = state.saver.layout
+        // Live drag position, committed to settings when the finger lifts.
+        val live = remember { mutableStateMapOf<Slot, Float>() }
+        val ranges = remember { FloatArray(2) }
+        val density = LocalDensity.current
+        val padTop = with(density) { (if (editor != null) 6.dp else (if (landscape) 20 else 56).dp * scale).toPx() }
+        val padBottom = with(density) { (if (editor != null) 6.dp else (if (landscape) 24 else 64).dp * scale).toPx() }
+        val gap = with(density) { (if (editor != null) 6.dp else 16.dp * scale).toPx() }
+        val upperPos = live[Slot.UPPER] ?: layout.upperPos
+        val lowerPos = live[Slot.LOWER] ?: layout.lowerPos
 
-            Column(
-                Modifier.align(Alignment.Center),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp * scale),
-            ) {
-                if (state.clock.enabled) Clock(state, now, scale)
-                if (countdown != null && style == CountdownStyle.BIG) {
-                    Box(Modifier.padding(vertical = 10.dp * scale).width(80.dp * scale).height(1.dp).background(Color.White.copy(alpha = 0.35f)))
-                    CountdownBig(countdown, state, scale)
+        Layout(
+            modifier = Modifier.fillMaxSize().offset(shift, shiftY),
+            content = {
+                Slot.entries.forEach { slot ->
+                    val item = layout.at(slot)
+                    val content: @Composable () -> Unit = {
+                        SlotItem(item, slot, state, now, countdown, scale, landscape)
+                    }
+                    if (editor == null) {
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { content() }
+                    } else {
+                        EditorSlot(
+                            slot = slot, item = item, editor = editor, frameH = frameH,
+                            range = { ranges[if (slot == Slot.UPPER) 0 else 1] },
+                            pos = { live[slot] ?: if (slot == Slot.UPPER) layout.upperPos else layout.lowerPos },
+                            onDrag = { live[slot] = it },
+                            onDragEnd = { live.remove(slot)?.let { p -> editor.onMove(slot, p) } },
+                            content = content,
+                        )
+                    }
                 }
-                if (countdown != null && style == CountdownStyle.PROGRESS) {
-                    Spacer(Modifier.height(10.dp * scale))
-                    CountdownProgress(countdown, state, scale)
-                }
+            },
+        ) { measurables, c ->
+            val loose = c.copy(minWidth = 0, minHeight = 0)
+            val p = measurables.map { it.measure(loose) }
+            val w = c.maxWidth
+            val h = c.maxHeight
+            val (top, up, cen, low, bot) = p
+            val yTop = padTop
+            val yBot = h - padBottom - bot.height
+            val yCen = (h - cen.height) / 2f
+            fun between(min: Float, maxY: Float, f: Float, idx: Int): Float {
+                ranges[idx] = max(0f, maxY - min)
+                return if (maxY > min) min + (maxY - min) * f else (min + maxY) / 2f
             }
-
-            if (state.quote.enabled) {
-                val quote = currentQuote(state, now)
-                if (quote != null) {
-                    Text(
-                        "「$quote」",
-                        style = shadowed(17.sp * scale, Fonts.family(state.quote.font)),
-                        textAlign = TextAlign.Center,
-                        color = Color.White.copy(alpha = 0.92f),
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = (if (landscape) 28 else 80).dp * scale)
-                            .padding(horizontal = (if (landscape) 120 else 36).dp * scale)
-                            .fillMaxWidth(),
-                    )
+            val yUp = between(yTop + top.height + gap, yCen - gap - up.height, upperPos, 0)
+            val yLow = between(yCen + cen.height + gap, yBot - gap - low.height, lowerPos, 1)
+            layout(w, h) {
+                listOf(top to yTop, up to yUp, cen to yCen, low to yLow, bot to yBot).forEach { (pl, y) ->
+                    pl.place((w - pl.width) / 2, y.roundToInt())
                 }
             }
         }
+    }
+}
+
+/** One slot in the editor: dashed box, tap to select, 上方 / 下方 drag up and down. */
+@Composable
+private fun EditorSlot(
+    slot: Slot,
+    item: SaverItem,
+    editor: SaverEditor,
+    frameH: Dp,
+    range: () -> Float,
+    pos: () -> Float,
+    onDrag: (Float) -> Unit,
+    onDragEnd: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val on = editor.selected == slot
+    val draggable = slot == Slot.UPPER || slot == Slot.LOWER
+    val minH = when (slot) {
+        Slot.TOP, Slot.BOTTOM -> frameH * 0.08f
+        Slot.UPPER, Slot.LOWER -> frameH * 0.16f
+        Slot.CENTER -> frameH * 0.27f
+    }
+    val select by rememberUpdatedState(editor.onSelect)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 6.dp)
+            .heightIn(min = minH)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (on) pink.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.05f))
+            .drawBehind {
+                val sw = (if (on) 2.dp else 1.dp).toPx()
+                drawRoundRect(
+                    color = if (on) pink else Color.White.copy(alpha = 0.4f),
+                    topLeft = Offset(sw / 2, sw / 2),
+                    size = Size(size.width - sw, size.height - sw),
+                    cornerRadius = CornerRadius(10.dp.toPx()),
+                    style = Stroke(sw, pathEffect = if (on) null else PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))),
+                )
+            }
+            // Select on touch without stealing the tap from the stress button / countdown inside.
+            .pointerInput(slot) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    select(slot)
+                }
+            }
+            .pointerInput(slot) { detectTapGestures { } }
+            .then(
+                if (draggable) Modifier.pointerInput(slot) {
+                    detectVerticalDragGestures(
+                        onDragEnd = onDragEnd,
+                        onDragCancel = onDragEnd,
+                    ) { change, dy ->
+                        change.consume()
+                        val r = range()
+                        if (r > 0f) onDrag((pos() + dy / r).coerceIn(0f, 1f))
+                    }
+                } else Modifier,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (item == SaverItem.NONE) {
+            Text(slot.label, fontSize = 9.sp, color = Color.White.copy(alpha = 0.45f))
+        } else {
+            Box(Modifier.padding(horizontal = 14.dp, vertical = 2.dp), contentAlignment = Alignment.Center) { content() }
+        }
+        if (draggable) {
+            Icon(
+                Icons.Filled.DragIndicator, contentDescription = "上下拖動",
+                tint = Color.White.copy(alpha = 0.6f),
+                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 2.dp).size(12.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SlotItem(
+    item: SaverItem,
+    slot: Slot,
+    state: AppState,
+    now: LocalDateTime,
+    countdown: WorkStats?,
+    scale: Float,
+    landscape: Boolean,
+) {
+    val small = slot.textOnly
+    when (item) {
+        SaverItem.CLOCK -> Clock(state, now, scale, small)
+        SaverItem.DATE -> {
+            val text = DateText.date(now, state.clock)
+            if (text.isNotEmpty()) {
+                val size = if (small) 14 else state.saver.date.size.sp
+                Text(text, style = shadowed((size * scale).sp, Fonts.family(state.saver.date.font)), color = Color.White.copy(alpha = 0.92f))
+            }
+        }
+        SaverItem.QUOTE -> {
+            val quote = currentQuote(state, now)
+            if (quote != null) {
+                Text(
+                    "「$quote」",
+                    style = shadowed(((if (small) 14 else 17) * scale).sp, Fonts.family(state.quote.font)),
+                    textAlign = TextAlign.Center,
+                    color = Color.White.copy(alpha = 0.92f),
+                    maxLines = if (small) 1 else Int.MAX_VALUE,
+                    modifier = Modifier.padding(horizontal = (if (landscape) 120 else 36).dp * scale),
+                )
+            }
+        }
+        SaverItem.COUNTDOWN -> if (countdown != null) Countdown(countdown, state, now, scale, small)
+        SaverItem.STRESS -> StressButton(state.saver.stress, small, slot == Slot.CENTER, scale)
+        SaverItem.NONE -> Unit
     }
 }
 
@@ -146,88 +335,175 @@ private fun shadowed(size: TextUnit, family: FontFamily, weight: FontWeight = Fo
 )
 
 @Composable
-private fun Clock(state: AppState, now: LocalDateTime, scale: Float) {
+private fun Clock(state: AppState, now: LocalDateTime, scale: Float, small: Boolean) {
     val cfg = state.clock
     val (main, sec) = DateText.time(now, cfg)
-    val size = (cfg.size.textSp * scale).sp
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(verticalAlignment = Alignment.Bottom) {
-            if (!cfg.use24h) {
-                Text(DateText.ampm(now), style = shadowed(size * 0.22f, Fonts.family(cfg.font)), modifier = Modifier.padding(end = 6.dp * scale, bottom = 8.dp * scale))
-            }
-            Text(main, style = shadowed(size, Fonts.family(cfg.font)), maxLines = 1)
-            if (sec != null) {
-                Text(
-                    sec,
-                    style = shadowed(size * 0.42f, Fonts.family(cfg.font)),
-                    color = Color.White.copy(alpha = 0.7f),
-                    modifier = Modifier.padding(start = 4.dp * scale, bottom = (cfg.size.textSp * 0.1f * scale).dp),
-                )
-            }
+    val base = if (small) 18 else cfg.size.textSp
+    val size = (base * scale).sp
+    Row(verticalAlignment = Alignment.Bottom) {
+        if (!cfg.use24h) {
+            Text(DateText.ampm(now), style = shadowed(size * 0.22f, Fonts.family(cfg.font)), modifier = Modifier.padding(end = 6.dp * scale, bottom = (base * 0.08f * scale).dp))
         }
-        val date = DateText.date(now, cfg)
-        if (date.isNotEmpty()) {
-            Text(date, style = shadowed(15.sp * scale, Fonts.family(cfg.font)), color = Color.White.copy(alpha = 0.9f))
+        Text(main, style = shadowed(size, Fonts.family(cfg.font)), maxLines = 1)
+        if (sec != null) {
+            Text(
+                sec,
+                style = shadowed(size * 0.42f, Fonts.family(cfg.font)),
+                color = Color.White.copy(alpha = 0.7f),
+                modifier = Modifier.padding(start = 4.dp * scale, bottom = (base * 0.1f * scale).dp),
+            )
         }
     }
 }
 
-private fun texts(state: AppState, s: WorkStats, vararg skip: WorkText) =
-    state.countdown.texts.filter { it !in skip }.sortedBy { it.ordinal }.map { WorkDays.text(it, s) }
+/** How far through today's hours we are (0..1). */
+private fun dayFraction(c: CountdownCfg, now: LocalDateTime): Float {
+    val span = c.dayEndMin - c.dayStartMin
+    if (span <= 0) return 0f
+    val m = now.hour * 60 + now.minute + now.second / 60f
+    return ((m - c.dayStartMin) / span).coerceIn(0f, 1f)
+}
 
 @Composable
-private fun CountdownPill(v: WorkStats, state: AppState, scale: Float) {
-    val f = Fonts.family(state.countdown.font)
-    Row(
+private fun Countdown(v: WorkStats, state: AppState, now: LocalDateTime, scale: Float, small: Boolean) {
+    val c = state.countdown
+    val f = Fonts.family(c.font)
+    // 點擊切換: tapping only swaps the percentage (and the bar) between 全年 and 本日.
+    var showDay by remember(c.bar) { mutableStateOf(c.bar == BarMode.DAY) }
+    val fraction = if (showDay) dayFraction(c, now) else v.fraction
+    val percent = "${(fraction * 100).roundToInt()}%"
+    val chosen = c.texts
+    val tap = if (c.bar == BarMode.TOGGLE) Modifier.pointerInput(Unit) { detectTapGestures { showDay = !showDay } } else Modifier
+
+    if (small) {
+        val parts = chosen.sortedBy { it.ordinal }.map { if (it == WorkText.PERCENT) percent else WorkDays.text(it, v) }
+        Text(
+            (listOf(c.title) + parts).joinToString(" · "),
+            style = shadowed((13 * scale).sp, f),
+            color = Color.White.copy(alpha = 0.92f),
+            maxLines = 1,
+            modifier = tap,
+        )
+        return
+    }
+    Column(
         Modifier
-            .clip(RoundedCornerShape(50))
-            .background(Color.White.copy(alpha = 0.14f))
-            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(50))
-            .padding(horizontal = 14.dp * scale, vertical = 6.dp * scale),
-        horizontalArrangement = Arrangement.spacedBy(8.dp * scale),
+            .fillMaxWidth(c.barWidth.coerceIn(0.4f, 1f))
+            .widthIn(max = 520.dp * scale)
+            .padding(horizontal = 24.dp * scale)
+            .then(tap),
+        verticalArrangement = Arrangement.spacedBy(6.dp * scale),
     ) {
-        Text(state.countdown.title, style = shadowed(13.sp * scale, f))
-        Text(texts(state, v).joinToString(" · "), style = shadowed(13.sp * scale, f, FontWeight.SemiBold))
-    }
-}
-
-@Composable
-private fun CountdownBig(v: WorkStats, state: AppState, scale: Float) {
-    val f = Fonts.family(state.countdown.font)
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        if (v.finished) {
-            Text("自由了！", style = shadowed(48.sp * scale, f, FontWeight.SemiBold))
-        } else {
-            Text("${state.countdown.title} · 還要上班", style = shadowed(13.sp * scale, f), color = Color.White.copy(alpha = 0.85f))
-            Text(WorkDays.num(v.left), style = shadowed(72.sp * scale, f, FontWeight.SemiBold))
-            val rest = texts(state, v, WorkText.LEFT)
-            Text((listOf("天") + rest).joinToString(" · "), style = shadowed(13.sp * scale, f), color = Color.White.copy(alpha = 0.85f))
-        }
-    }
-}
-
-@Composable
-private fun CountdownProgress(v: WorkStats, state: AppState, scale: Float) {
-    val f = Fonts.family(state.countdown.font)
-    val chosen = state.countdown.texts
-    Column(Modifier.widthIn(min = 200.dp * scale, max = 280.dp * scale), verticalArrangement = Arrangement.spacedBy(6.dp * scale)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(state.countdown.title, style = shadowed(13.sp * scale, f))
+            Text(c.title, style = shadowed((13 * scale).sp, f))
             Spacer(Modifier.width(16.dp * scale))
-            if (WorkText.PERCENT in chosen) Text(WorkDays.percent(v), style = shadowed(13.sp * scale, f, FontWeight.SemiBold))
+            if (WorkText.PERCENT in chosen) Text(percent, style = shadowed((13 * scale).sp, f, FontWeight.SemiBold))
         }
-        Box(
-            Modifier.fillMaxWidth().height(6.dp * scale).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.2f)),
-        ) {
-            Box(Modifier.fillMaxWidth(v.fraction).height(6.dp * scale).background(Color(0xFFF2B8CB)))
+        Box(Modifier.fillMaxWidth().height(6.dp * scale).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.2f))) {
+            Box(Modifier.fillMaxWidth(fraction).height(6.dp * scale).background(pink))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(if (WorkText.WORKED in chosen) WorkDays.text(WorkText.WORKED, v) else "", style = shadowed(11.sp * scale, f), color = Color.White.copy(alpha = 0.8f))
-            Text(if (WorkText.LEFT in chosen) WorkDays.text(WorkText.LEFT, v) else "", style = shadowed(11.sp * scale, f), color = Color.White.copy(alpha = 0.8f))
+            Text(if (WorkText.WORKED in chosen) WorkDays.text(WorkText.WORKED, v) else "", style = shadowed((11 * scale).sp, f), color = Color.White.copy(alpha = 0.8f))
+            Text(if (WorkText.LEFT in chosen) WorkDays.text(WorkText.LEFT, v) else "", style = shadowed((11 * scale).sp, f), color = Color.White.copy(alpha = 0.8f))
         }
         if (WorkText.CALENDAR in chosen) {
-            Text(WorkDays.text(WorkText.CALENDAR, v), style = shadowed(11.sp * scale, f), color = Color.White.copy(alpha = 0.7f), modifier = Modifier.align(Alignment.CenterHorizontally))
+            Text(WorkDays.text(WorkText.CALENDAR, v), style = shadowed((11 * scale).sp, f), color = Color.White.copy(alpha = 0.7f), modifier = Modifier.align(Alignment.CenterHorizontally))
         }
+    }
+}
+
+private class Heart(val id: Long, val at: Offset)
+
+/** Tap to cheer it up (3 taps → smile, 8 → big smile); it slowly goes back. White hearts float up from the finger. */
+@Composable
+private fun StressButton(cfg: StressCfg, small: Boolean, center: Boolean, scale: Float) {
+    var taps by remember { mutableIntStateOf(0) }
+    LaunchedEffect(taps, cfg.decay) {
+        if (taps > 0) {
+            delay(cfg.decay.stepMs)
+            taps -= 1
+        }
+    }
+    val mood = when {
+        taps >= 8 -> 2
+        taps >= 3 -> 1
+        else -> 0
+    }
+    val hearts = remember { mutableStateListOf<Heart>() }
+    var nextId by remember { mutableStateOf(0L) }
+    val k = when (cfg.size) {
+        TextSize.S -> 0.55f
+        TextSize.M -> 0.75f
+        TextSize.L -> 1f
+    }
+    val density = LocalDensity.current
+    val spread = with(density) { (9.dp * max(scale, 0.5f)).toPx() }
+
+    Box(
+        Modifier.pointerInput(Unit) {
+            detectTapGestures { o ->
+                taps = (taps + 1).coerceAtMost(12)
+                repeat(3) { i -> hearts += Heart(nextId++, Offset(o.x + (i - 1) * spread, o.y - i * spread / 2)) }
+            }
+        },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (!small && cfg.look == StressLook.FACE) {
+            Face(mood, Modifier.size(((if (center) 140 else 96) * k).dp * scale))
+        } else {
+            val text = cfg.kaos.getOrNull(mood)?.takeIf { it.isNotBlank() } ?: listOf("(´・ω・`)", "(・ω・)", "(*≧艸≦)")[mood]
+            Text(text, style = shadowed(((if (small) 15f else 30f * k) * scale).sp, FontFamily.Default), maxLines = 1)
+        }
+        hearts.toList().forEach { h ->
+            key(h.id) { FloatingHeart(h, scale) { hearts.remove(h) } }
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.FloatingHeart(h: Heart, scale: Float, onDone: () -> Unit) {
+    val p = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        p.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
+        onDone()
+    }
+    val density = LocalDensity.current
+    val sizeDp = 14.dp * max(scale, 0.6f)
+    val half = with(density) { sizeDp.toPx() / 2 }
+    val rise = with(density) { (46.dp * max(scale, 0.5f)).toPx() }
+    Icon(
+        Icons.Filled.Favorite, contentDescription = null, tint = Color.White,
+        modifier = Modifier
+            .align(Alignment.TopStart)
+            .offset { IntOffset((h.at.x - half).roundToInt(), (h.at.y - half - rise * p.value).roundToInt()) }
+            .graphicsLayer {
+                alpha = 1f - p.value
+                val s = 0.6f + 0.5f * p.value
+                scaleX = s
+                scaleY = s
+            }
+            .size(sizeDp),
+    )
+}
+
+/** Half-transparent white round face: sad → smile → big smile. */
+@Composable
+private fun Face(mood: Int, modifier: Modifier) {
+    Canvas(modifier) {
+        val u = size.minDimension / 24f
+        val c = Offset(12 * u, 12 * u)
+        drawCircle(Color.White.copy(alpha = 0.22f), radius = 10.5f * u, center = c)
+        drawCircle(Color.White.copy(alpha = 0.75f), radius = 10.5f * u, center = c, style = Stroke(1f * u))
+        drawCircle(Color.White, radius = 1.3f * u, center = Offset(9 * u, 10 * u))
+        drawCircle(Color.White, radius = 1.3f * u, center = Offset(15 * u, 10 * u))
+        val mouth = Path()
+        when (mood) {
+            0 -> { mouth.moveTo(8.5f * u, 16.5f * u); mouth.quadraticTo(12 * u, 13.5f * u, 15.5f * u, 16.5f * u) }
+            1 -> { mouth.moveTo(8.5f * u, 14.5f * u); mouth.quadraticTo(12 * u, 17.5f * u, 15.5f * u, 14.5f * u) }
+            else -> { mouth.moveTo(7.5f * u, 13.5f * u); mouth.quadraticTo(12 * u, 19f * u, 16.5f * u, 13.5f * u); mouth.close() }
+        }
+        if (mood == 2) drawPath(mouth, Color.White, style = Fill)
+        else drawPath(mouth, Color.White, style = Stroke(1.3f * u, cap = StrokeCap.Round))
     }
 }
 
