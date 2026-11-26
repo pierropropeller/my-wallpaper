@@ -46,6 +46,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -223,7 +224,7 @@ private fun BackgroundPanel(state: AppState, pickCustom: () -> Unit) {
 @Composable
 private fun ClockPanel(state: AppState, small: Boolean) {
     fun clock(f: (ClockCfg) -> ClockCfg) = Store.update { it.copy(clock = f(it.clock)) }
-    if (!small) LabeledRow("大小") {
+    LabeledRow("大小") {
         Segmented(ClockSize.entries.toList(), state.clock.size, { it.label }, { v -> clock { it.copy(size = v) } }, Modifier.width(180.dp))
     }
     FontPills(state.clock.font) { v -> clock { it.copy(font = v) } }
@@ -240,7 +241,7 @@ private fun DatePanel(state: AppState, small: Boolean) {
         FilterChip(state.clock.showWeekday, { clock { it.copy(showWeekday = !it.showWeekday) } }, { Text("星期幾") })
         FilterChip(state.clock.showLunar, { clock { it.copy(showLunar = !it.showLunar) } }, { Text("農曆") })
     }
-    if (!small) LabeledRow("大小") {
+    LabeledRow("大小") {
         Segmented(TextSize.entries.toList(), state.saver.date.size, { it.label }, { v -> saver { it.copy(date = it.date.copy(size = v)) } }, Modifier.width(180.dp))
     }
     FontPills(state.saver.date.font) { v -> saver { it.copy(date = it.date.copy(font = v)) } }
@@ -267,6 +268,9 @@ private fun QuotePanel(state: AppState, open: (String) -> Unit) {
                 Store.update { it.copy(quote = it.quote.copy(intervalMinutes = v.first)) }
             }
         }
+    }
+    LabeledRow("大小") {
+        Segmented(TextSize.entries.toList(), q.size, { it.label }, { v -> Store.update { it.copy(quote = it.quote.copy(size = v)) } }, Modifier.width(180.dp))
     }
     FontPills(q.font) { v -> Store.update { it.copy(quote = it.quote.copy(font = v)) } }
 }
@@ -303,6 +307,9 @@ private fun CountdownPanel(state: AppState, small: Boolean, open: (String) -> Un
             }, { Text(stats?.let { WorkDays.text(t, it) } ?: t.label) })
         }
     }
+    LabeledRow("文字大小") {
+        Segmented(TextSize.entries.toList(), c.textSize, { it.label }, { v -> upd { it.copy(textSize = v) } }, Modifier.width(180.dp))
+    }
     FontPills(c.font) { v -> upd { it.copy(font = v) } }
     OutlinedButton(onClick = { open(Sub.COUNTDOWNS) }, modifier = Modifier.fillMaxWidth()) { Text("設定上班日期 / 假期") }
 }
@@ -331,7 +338,7 @@ private fun StressPanel(state: AppState, small: Boolean) {
             )
         }
     }
-    if (!small) LabeledRow("大小") {
+    LabeledRow("大小") {
         Segmented(TextSize.entries.toList(), s.size, { it.label }, { v -> upd { it.copy(size = v) } }, Modifier.width(180.dp))
     }
     LabeledRow("變回去速度") {
@@ -370,7 +377,7 @@ fun PreviewScreen(state: AppState, onDone: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         ScreensaverContent(state, Modifier.fillMaxSize(), onBackgroundTap = { controls = !controls })
         if (controls) Row(
-            Modifier.align(Alignment.TopCenter).padding(top = 20.dp)
+            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 24.dp)
                 .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(50))
                 .padding(horizontal = 6.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),

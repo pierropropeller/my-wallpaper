@@ -307,7 +307,7 @@ private fun SlotItem(
         SaverItem.DATE -> {
             val text = DateText.date(now, state.clock)
             if (text.isNotEmpty()) {
-                val size = if (small) 14 else state.saver.date.size.sp
+                val size = if (small) 17 * state.saver.date.size.k else state.saver.date.size.sp.toFloat()
                 Text(text, style = shadowed((size * scale).sp, Fonts.family(state.saver.date.font)), color = Color.White.copy(alpha = 0.92f))
             }
         }
@@ -316,7 +316,7 @@ private fun SlotItem(
             if (quote != null) {
                 Text(
                     "「$quote」",
-                    style = shadowed(((if (small) 14 else 17) * scale).sp, Fonts.family(state.quote.font)),
+                    style = shadowed((17 * state.quote.size.k * scale).sp, Fonts.family(state.quote.font)),
                     textAlign = TextAlign.Center,
                     color = Color.White.copy(alpha = 0.92f),
                     maxLines = if (small) 1 else Int.MAX_VALUE,
@@ -342,7 +342,7 @@ private fun shadowed(size: TextUnit, family: FontFamily, weight: FontWeight = Fo
 private fun Clock(state: AppState, now: LocalDateTime, scale: Float, small: Boolean) {
     val cfg = state.clock
     val (main, sec) = DateText.time(now, cfg)
-    val base = if (small) 18 else cfg.size.textSp
+    val base = if (small) 22f * cfg.size.textSp / 96f else cfg.size.textSp.toFloat()
     val size = (base * scale).sp
     Row(verticalAlignment = Alignment.Bottom) {
         if (!cfg.use24h) {
@@ -394,6 +394,7 @@ private fun dayFraction(c: CountdownCfg, now: LocalDateTime): Float {
 private fun Countdown(v: WorkStats, state: AppState, now: LocalDateTime, scale: Float, small: Boolean) {
     val c = state.countdown
     val f = Fonts.family(c.font)
+    val tk = c.textSize.k
     // 點擊切換: tapping only swaps the percentage (and the bar) between 全年 and 本日.
     var showDay by remember(c.bar) { mutableStateOf(c.bar == BarMode.DAY) }
     val fraction = if (showDay) dayFraction(c, now) else v.fraction
@@ -405,7 +406,7 @@ private fun Countdown(v: WorkStats, state: AppState, now: LocalDateTime, scale: 
         val parts = chosen.sortedBy { it.ordinal }.map { if (it == WorkText.PERCENT) percent else WorkDays.text(it, v) }
         Text(
             (listOf(c.title) + parts).joinToString(" · "),
-            style = shadowed((13 * scale).sp, f),
+            style = shadowed((17 * tk * scale).sp, f),
             color = Color.White.copy(alpha = 0.92f),
             maxLines = 1,
             modifier = tap,
@@ -421,19 +422,19 @@ private fun Countdown(v: WorkStats, state: AppState, now: LocalDateTime, scale: 
         verticalArrangement = Arrangement.spacedBy(6.dp * scale),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(c.title, style = shadowed((13 * scale).sp, f))
+            Text(c.title, style = shadowed((17 * tk * scale).sp, f))
             Spacer(Modifier.width(16.dp * scale))
-            if (WorkText.PERCENT in chosen) Text(percent, style = shadowed((13 * scale).sp, f, FontWeight.SemiBold))
+            if (WorkText.PERCENT in chosen) Text(percent, style = shadowed((17 * tk * scale).sp, f, FontWeight.SemiBold))
         }
         Box(Modifier.fillMaxWidth().height(6.dp * scale).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.2f))) {
             Box(Modifier.fillMaxWidth(fraction).height(6.dp * scale).background(pink))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(if (WorkText.WORKED in chosen) WorkDays.text(WorkText.WORKED, v) else "", style = shadowed((11 * scale).sp, f), color = Color.White.copy(alpha = 0.8f))
-            Text(if (WorkText.LEFT in chosen) WorkDays.text(WorkText.LEFT, v) else "", style = shadowed((11 * scale).sp, f), color = Color.White.copy(alpha = 0.8f))
+            Text(if (WorkText.WORKED in chosen) WorkDays.text(WorkText.WORKED, v) else "", style = shadowed((14 * tk * scale).sp, f), color = Color.White.copy(alpha = 0.8f))
+            Text(if (WorkText.LEFT in chosen) WorkDays.text(WorkText.LEFT, v) else "", style = shadowed((14 * tk * scale).sp, f), color = Color.White.copy(alpha = 0.8f))
         }
         if (WorkText.CALENDAR in chosen) {
-            Text(WorkDays.text(WorkText.CALENDAR, v), style = shadowed((11 * scale).sp, f), color = Color.White.copy(alpha = 0.7f), modifier = Modifier.align(Alignment.CenterHorizontally))
+            Text(WorkDays.text(WorkText.CALENDAR, v), style = shadowed((14 * tk * scale).sp, f), color = Color.White.copy(alpha = 0.7f), modifier = Modifier.align(Alignment.CenterHorizontally))
         }
     }
 }
@@ -478,7 +479,7 @@ private fun StressButton(cfg: StressCfg, small: Boolean, center: Boolean, scale:
             Face(mood, Modifier.size(((if (center) 140 else 96) * k).dp * scale))
         } else {
             val text = cfg.kaos.getOrNull(mood)?.takeIf { it.isNotBlank() } ?: listOf("(´・ω・`)", "(・ω・)", "(*≧艸≦)")[mood]
-            Text(text, style = shadowed(((if (small) 15f else 30f * k) * scale).sp, FontFamily.Default), maxLines = 1)
+            Text(text, style = shadowed(((if (small) 17f * cfg.size.k else 30f * k) * scale).sp, FontFamily.Default), maxLines = 1)
         }
         hearts.toList().forEach { h ->
             key(h.id) { FloatingHeart(h, scale) { hearts.remove(h) } }

@@ -107,7 +107,10 @@ data class SaverLayout(
 }
 
 @Serializable
-enum class TextSize(val label: String, val sp: Int) { S("小", 14), M("中", 18), L("大", 24) }
+enum class TextSize(val label: String, val sp: Int) { S("小", 14), M("中", 18), L("大", 24);
+    /** Multiplier relative to 中. */
+    val k: Float get() = sp / 18f
+}
 
 @Serializable
 data class DateCfg(
@@ -202,6 +205,7 @@ enum class QuoteMode(val label: String) { SHUFFLE("隨機輪播"), PINNED("固�
 @Serializable
 data class QuoteCfg(
     val enabled: Boolean = true,
+    val size: TextSize = TextSize.M,
     val quotes: List<String> = listOf("慢慢來，比較快。"),
     val mode: QuoteMode = QuoteMode.SHUFFLE,
     val pinnedIndex: Int = 0,
@@ -232,6 +236,7 @@ enum class WorkText(val label: String) {
 @Serializable
 data class CountdownCfg(
     val enabled: Boolean = true,
+    val textSize: TextSize = TextSize.M,
     val title: String = "辭職倒數",
     /** ISO dates, e.g. 2026-08-03 */
     val startDate: String? = null,
