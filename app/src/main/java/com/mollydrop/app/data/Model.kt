@@ -54,6 +54,7 @@ data class SpecialLook(
 /**
  * A dated override of the weekly schedule (birthday, Christmas…).
  * [year] null = every year; otherwise it happens once and is deleted after it has passed.
+ * [monthly] = every month on [day] (0 = last day; a day the month doesn't have falls on its last day).
  */
 @Serializable
 data class SpecialDay(
@@ -62,12 +63,13 @@ data class SpecialDay(
     val month: Int,
     val day: Int,
     val year: Int? = null,
+    val monthly: Boolean = false,
     /** How many days in a row, starting at month/day. */
     val days: Int = 1,
     val light: SpecialLook = SpecialLook(),
     val dark: SpecialLook = SpecialLook(source = SpecialSource.SAME_AS_LIGHT),
 ) {
-    val yearly get() = year == null
+    val yearly get() = year == null && !monthly
 }
 
 /** What one of the five screensaver slots shows. */

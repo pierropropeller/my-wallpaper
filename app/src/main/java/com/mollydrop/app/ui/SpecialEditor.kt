@@ -145,28 +145,42 @@ fun SpecialEditor(state: AppState, specialId: String?, onDone: () -> Unit) {
                     label = { Text("名稱") }, placeholder = { Text("例如：生日") }, singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                LabeledRow("日期") {
+                LabeledRow("重複") {
+                    Segmented(
+                        options = listOf("Y", "M", "O"),
+                        selected = when { draft.monthly -> "M"; draft.year == null -> "Y"; else -> "O" },
+                        label = { mapOf("Y" to "每年", "M" to "每月", "O" to "只有一次")[it]!! },
+                        onSelect = { r ->
+                            draft = when (r) {
+                                "M" -> draft.copy(monthly = true, year = null, days = draft.days.coerceAtMost(28))
+                                "Y" -> draft.copy(monthly = false, year = null, day = if (draft.day <= 0) 1 else draft.day)
+                                else -> draft.copy(monthly = false, year = startYear, day = if (draft.day <= 0) 1 else draft.day)
+                            }
+                        },
+                        modifier = Modifier.width(220.dp),
+                    )
+                }
+                if (draft.monthly) {
+                    LabeledRow("每月幾號") {
+                        Picker((1..31).toList() + 0, draft.day, { monthDayLabel(it) }) { d -> draft = draft.copy(day = d) }
+                    }
+                    if (draft.day in 29..31) {
+                        Text("沒有 ${draft.day} 號的月份會用那個月最後一日", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } else LabeledRow("日期") {
                     OutlinedButton(onClick = { pickDate = true }, shape = RoundedCornerShape(10.dp)) {
                         Text((if (draft.year != null) "${draft.year}年" else "") + "${draft.month}月${draft.day}日", fontSize = 14.sp)
                     }
                 }
                 LabeledRow("連續幾天") {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (start != null && draft.days > 1) {
+                        if (start != null && draft.days > 1 && !draft.monthly) {
                             val end = Specials.endDate(draft, start)
                             Text("到 ${end.monthValue}/${end.dayOfMonth}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Spacer(Modifier.width(8.dp))
                         }
-                        Stepper(draft.days, onChange = { draft = draft.copy(days = it.coerceIn(1, 31)) })
+                        Stepper(draft.days, onChange = { draft = draft.copy(days = it.coerceIn(1, if (draft.monthly) 28 else 31)) })
                     }
-                }
-                LabeledRow("重複") {
-                    Segmented(
-                        options = listOf(true, false), selected = draft.yearly,
-                        label = { if (it) "每年" else "只有一次" },
-                        onSelect = { yearly -> draft = draft.copy(year = if (yearly) null else startYear) },
-                        modifier = Modifier.width(180.dp),
-                    )
                 }
             }
 
@@ -281,3 +295,5 @@ private fun SetChooser(state: AppState, selected: String?, onSelect: (String) ->
         )
     }
 }
+
+fun monthDayLabel(d: Int) = if (d <= 0) "最後一日" else "$d 號"

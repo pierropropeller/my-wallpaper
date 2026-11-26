@@ -36,7 +36,7 @@ import com.mollydrop.app.data.AppState
 import com.mollydrop.app.data.SpecialDay
 import java.time.LocalDate
 
-private fun SpecialDay.subtitle() = (if (yearly) "每年" else "只有一次") + " · $days 天"
+private fun SpecialDay.subtitle() = (if (monthly) "每月" else if (yearly) "每年" else "只有一次") + " · $days 天"
 
 /** The 特別日子 page inside the wallpaper tab. Thumbnails follow the light/dark theme button. */
 @Composable
@@ -94,7 +94,7 @@ fun SpecialList(state: AppState, dark: Boolean, today: LocalDate, onEdit: (Strin
                         if (days <= 0L) "就是今天" else "下一個 · 還有 $days 天",
                         fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary,
                     )
-                    Text("${sp.name} ${sp.month}/${sp.day}", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(if (sp.monthly) "${sp.name} 每月${monthDayLabel(sp.day)}" else "${sp.name} ${sp.month}/${sp.day}", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -118,7 +118,17 @@ fun SpecialList(state: AppState, dark: Boolean, today: LocalDate, onEdit: (Strin
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Column(Modifier.width(52.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (sp.monthly) Column(
+                        Modifier.width(52.dp).background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(10.dp)).padding(vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text("每月", fontSize = 11.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text(
+                            if (sp.day <= 0) "最後" else "${sp.day}",
+                            fontSize = if (sp.day <= 0) 16.sp else 22.sp, fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    } else Column(Modifier.width(52.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(if (sp.yearly) "${sp.month}月" else "${sp.year}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
                             if (sp.yearly) "${sp.day}" else "${sp.month}/${sp.day}",
