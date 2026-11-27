@@ -75,7 +75,7 @@ data class SpecialDay(
 /** What one of the five screensaver slots shows. */
 @Serializable
 enum class SaverItem(val label: String) {
-    CLOCK("時鐘"), DATE("日期"), QUOTE("摘錄"), COUNTDOWN("倒數"), STRESS("解壓"), NONE("留空"),
+    CLOCK("時鐘"), DATE("日期"), QUOTE("摘錄"), COUNTDOWN("倒數"), STRESS("解壓"), MUSIC("正在播"), NONE("留空"),
 }
 
 /** The five rows of the screensaver. 頂部 / 底部 only hold one line of text. */
@@ -158,6 +158,20 @@ data class SaverCfg(
     val layout: SaverLayout = SaverLayout(),
     val date: DateCfg = DateCfg(),
     val stress: StressCfg = StressCfg(),
+    val music: MusicCfg = MusicCfg(),
+)
+
+@Serializable
+enum class MusicLook(val label: String) { LINE("一行文字"), CARD("卡片") }
+
+/** 正在播: what the phone is playing. [fallback] shows when nothing is playing. */
+@Serializable
+data class MusicCfg(
+    val look: MusicLook = MusicLook.CARD,
+    val showArt: Boolean = true,
+    val controls: Boolean = true,
+    val size: TextSize = TextSize.M,
+    val fallback: SaverItem = SaverItem.STRESS,
 )
 
 /** Index 0 = Monday … 6 = Sunday. Value = set id or null (keep current wallpaper). */
@@ -295,6 +309,46 @@ data class AppState(
     /** Daily switch time; before this time "today" still counts as yesterday. */
     val changeHour: Int = 0,
     val changeMinute: Int = 0,
+    /**
+     * Two independent screensavers (☀ A / ☾ B). The one being edited lives in [saver]/[clock]/[quote]/[countdown]
+     * (so every editor keeps working unchanged); the other one is parked in [otherProfile].
+     */
+    val curIsB: Boolean = false,
+    val curName: String = "上班",
+    val otherProfile: SaverProfile? = null,
+    /** ☀ A is used between these minutes of the day; ☾ B the rest of the time. */
+    val aStartMin: Int = 540,
+    val aEndMin: Int = 1080,
 ) {
     fun set(id: String?): WallSet? = id?.let { i -> sets.firstOrNull { it.id == i } }
+
+    val otherName: String get() = otherProfile?.name ?: if (curIsB) "上班" else "睡覺"
+    fun nameOf(b: Boolean): String = if (b == curIsB) curName else otherName
+
+    /** Swap which screensaver is being edited. The other one starts as a copy of this one the first time. */
+    fun swapProfiles(): AppState {
+        val o = otherProfile ?: SaverProfile(otherName, saver, clock, quote, countdown)
+        return copy(
+            saver = o.saver, clock = o.clock, quote = o.quote, countdown = o.countdown,
+            otherProfile = SaverProfile(curName, saver, clock, quote, countdown),
+            curName = o.name, curIsB = !curIsB,
+        )
+    }
+
+    /** The state with the screensaver that should show at [minuteOfDay] swapped in. */
+    fun forMinute(minuteOfDay: Int): AppState {
+        val inA = if (aStartMin <= aEndMin) minuteOfDay in aStartMin until aEndMin
+        else minuteOfDay >= aStartMin || minuteOfDay < aEndMin
+        return if (inA == !curIsB) this else swapProfiles()
+    }
 }
+
+/** A parked screensaver: everything it shows is its own. */
+@Serializable
+data class SaverProfile(
+    val name: String,
+    val saver: SaverCfg = SaverCfg(),
+    val clock: ClockCfg = ClockCfg(),
+    val quote: QuoteCfg = QuoteCfg(),
+    val countdown: CountdownCfg = CountdownCfg(),
+)

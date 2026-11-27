@@ -87,7 +87,7 @@ object Store {
         val used = (
             s.sets.flatMap { listOfNotNull(it.home?.path, it.lock?.path) } +
                 s.specials.flatMap { sp -> listOf(sp.light, sp.dark).flatMap { listOfNotNull(it.home?.path, it.lock?.path) } } +
-                listOfNotNull(s.saver.custom?.path)
+                listOfNotNull(s.saver.custom?.path, s.otherProfile?.saver?.custom?.path)
             ).toSet()
         imageDir.listFiles()?.forEach { if (it.absolutePath !in used) it.delete() }
     }

@@ -63,6 +63,24 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import com.mollydrop.app.core.NowPlaying
+import com.mollydrop.app.core.Track
+import com.mollydrop.app.data.MusicCfg
+import com.mollydrop.app.data.MusicLook
+import kotlin.random.Random
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -96,7 +114,6 @@ import java.io.File
 import java.time.LocalDateTime
 import kotlin.math.max
 import kotlin.math.roundToInt
-import kotlin.random.Random
 
 /** Hooks for the 屏保 tab: tap a slot to edit it, drag 上方 / 下方 up and down. */
 class SaverEditor(
@@ -326,6 +343,19 @@ private fun SlotItem(
         }
         SaverItem.COUNTDOWN -> if (countdown != null) Countdown(countdown, state, now, scale, small)
         SaverItem.STRESS -> StressButton(state.saver.stress, small, slot == Slot.CENTER, scale)
+        SaverItem.MUSIC -> {
+            val track = rememberTrack()
+            if (track != null) {
+                MusicView(track, state.saver.music, small, slot == Slot.CENTER, scale)
+            } else {
+                // Nothing playing: show the chosen fallback, unless it's already shown in another slot.
+                val fb = state.saver.music.fallback
+                val usedElsewhere = Slot.entries.any { it != slot && state.saver.layout.at(it) == fb }
+                if (fb != SaverItem.MUSIC && fb != SaverItem.NONE && !usedElsewhere) {
+                    SlotItem(fb, slot, state, now, countdown, scale, landscape)
+                }
+            }
+        }
         SaverItem.NONE -> Unit
     }
 }
@@ -439,7 +469,8 @@ private fun Countdown(v: WorkStats, state: AppState, now: LocalDateTime, scale: 
     }
 }
 
-private class Heart(val id: Long, val at: Offset)
+/** One floating heart; each gets its own size, sideways drift, height, speed and start delay. */
+private class Heart(val id: Long, val at: Offset, val size: Float, val dx: Float, val rise: Float, val durMs: Int, val delayMs: Long)
 
 /** Tap to cheer it up (3 taps → smile, 8 → big smile); it slowly goes back. White hearts float up from the finger. */
 @Composable
@@ -470,7 +501,18 @@ private fun StressButton(cfg: StressCfg, small: Boolean, center: Boolean, scale:
         Modifier.pointerInput(Unit) {
             detectTapGestures { o ->
                 taps = (taps + 1).coerceAtMost(12)
-                repeat(3) { i -> hearts += Heart(nextId++, Offset(o.x + (i - 1) * spread, o.y - i * spread / 2)) }
+                // 2–5 hearts, scattered around the finger.
+                repeat(Random.nextInt(2, 6)) {
+                    hearts += Heart(
+                        nextId++,
+                        Offset(o.x + Random.nextFloat() * 4.4f * spread - 2.2f * spread, o.y + Random.nextFloat() * 2f * spread - spread),
+                        size = 0.65f + Random.nextFloat() * 0.6f,
+                        dx = Random.nextFloat() * 2f - 1f,
+                        rise = 0.85f + Random.nextFloat() * 0.75f,
+                        durMs = 900 + Random.nextInt(600),
+                        delayMs = Random.nextLong(0, 180),
+                    )
+                }
             }
         },
         contentAlignment = Alignment.Center,
@@ -491,20 +533,22 @@ private fun StressButton(cfg: StressCfg, small: Boolean, center: Boolean, scale:
 private fun BoxScope.FloatingHeart(h: Heart, scale: Float, onDone: () -> Unit) {
     val p = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        p.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
+        delay(h.delayMs)
+        p.animateTo(1f, tween(h.durMs, easing = FastOutSlowInEasing))
         onDone()
     }
     val density = LocalDensity.current
-    val sizeDp = 14.dp * max(scale, 0.6f)
+    val sizeDp = 14.dp * h.size * max(scale, 0.6f)
     val half = with(density) { sizeDp.toPx() / 2 }
-    val rise = with(density) { (46.dp * max(scale, 0.5f)).toPx() }
+    val rise = with(density) { (52.dp * h.rise * max(scale, 0.5f)).toPx() }
+    val drift = with(density) { (14.dp * h.dx * max(scale, 0.5f)).toPx() }
     Icon(
         Icons.Filled.Favorite, contentDescription = null, tint = Color.White,
         modifier = Modifier
             .align(Alignment.TopStart)
-            .offset { IntOffset((h.at.x - half).roundToInt(), (h.at.y - half - rise * p.value).roundToInt()) }
+            .offset { IntOffset((h.at.x - half + drift * p.value).roundToInt(), (h.at.y - half - rise * p.value).roundToInt()) }
             .graphicsLayer {
-                alpha = 1f - p.value
+                alpha = if (p.value == 0f) 0f else 1f - p.value
                 val s = 0.6f + 0.5f * p.value
                 scaleX = s
                 scaleY = s
@@ -545,4 +589,85 @@ private fun currentQuote(state: AppState, now: LocalDateTime): String? {
     val minutes = now.toLocalDate().toEpochDay() * 1440 + now.hour * 60 + now.minute
     val slot = minutes / q.intervalMinutes
     return q.quotes[Random(slot).nextInt(q.quotes.size)]
+}
+
+/**
+ * The track to show, or null. A paused track stays for a minute so the play button can bring it back.
+ */
+@Composable
+private fun rememberTrack(): Track? {
+    val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        while (true) {
+            NowPlaying.refresh(context)
+            delay(5_000)
+        }
+    }
+    val track by NowPlaying.track.collectAsState()
+    var lastPlaying by remember { mutableLongStateOf(0L) }
+    var tick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(track?.playing) {
+        if (track?.playing == true) lastPlaying = System.currentTimeMillis()
+        else if (track != null) { delay(61_000); tick++ }
+    }
+    val t = track ?: return null
+    @Suppress("UNUSED_EXPRESSION") tick
+    return if (t.playing || System.currentTimeMillis() - lastPlaying < 60_000) t else null
+}
+
+/** 正在播: one line of text, or a cover + title + artist (+ controls in the centre). */
+@Composable
+private fun MusicView(t: Track, cfg: MusicCfg, small: Boolean, center: Boolean, scale: Float) {
+    val k = cfg.size.k
+    if (small || cfg.look == MusicLook.LINE) {
+        Text(
+            if (t.artist.isBlank()) "♬ ${t.title}" else "♬ ${t.title} – ${t.artist}",
+            style = shadowed((17 * k * scale).sp, FontFamily.Default),
+            color = Color.White.copy(alpha = 0.92f),
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 24.dp * scale),
+        )
+        return
+    }
+    val art = ((if (center) 76 else 56) * k).dp * scale
+    Row(
+        Modifier.padding(horizontal = 28.dp * scale),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp * scale),
+    ) {
+        if (cfg.showArt) {
+            val shape = RoundedCornerShape(art * 0.22f)
+            val bmp = t.art
+            if (bmp != null) {
+                Image(bmp.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(art).clip(shape))
+            } else {
+                Box(Modifier.size(art).clip(shape).background(Color.White.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                    Text("♬", style = shadowed((art.value * 0.4f).sp, FontFamily.Default))
+                }
+            }
+        }
+        Column(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(2.dp * scale)) {
+            Text(t.title, style = shadowed((17 * k * scale).sp, FontFamily.Default, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (t.artist.isNotBlank()) {
+                Text(t.artist, style = shadowed((13 * k * scale).sp, FontFamily.Default), color = Color.White.copy(alpha = 0.72f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (center && cfg.controls) {
+                val icon = 20.dp * k * scale
+                Row(
+                    Modifier.padding(top = 6.dp * scale),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(22.dp * scale),
+                ) {
+                    Icon(Icons.Filled.SkipPrevious, "上一首", tint = Color.White, modifier = Modifier.size(icon).clickable { NowPlaying.previous() })
+                    Box(
+                        Modifier.size(icon * 1.9f).border(1.5.dp, Color.White.copy(alpha = 0.9f), CircleShape).clip(CircleShape).clickable { NowPlaying.playPause() },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(if (t.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (t.playing) "暫停" else "播放", tint = Color.White, modifier = Modifier.size(icon))
+                    }
+                    Icon(Icons.Filled.SkipNext, "下一首", tint = Color.White, modifier = Modifier.size(icon).clickable { NowPlaying.next() })
+                }
+            }
+        }
+    }
 }

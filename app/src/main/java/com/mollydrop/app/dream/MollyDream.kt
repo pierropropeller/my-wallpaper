@@ -43,7 +43,9 @@ class MollyDream : DreamService(), LifecycleOwner, SavedStateRegistryOwner {
             setViewTreeSavedStateRegistryOwner(this@MollyDream)
             setContent {
                 val state by Store.state.collectAsStateWithLifecycle()
-                ScreensaverContent(state, onBackgroundTap = { finish() })
+                // Pick ☀ / ☾ once, by the time the screensaver starts.
+                val minute = androidx.compose.runtime.remember { java.time.LocalTime.now().let { it.hour * 60 + it.minute } }
+                ScreensaverContent(state.forMinute(minute), onBackgroundTap = { finish() })
             }
         }
         setContentView(view)

@@ -3,6 +3,21 @@
 package com.mollydrop.app.ui
 
 import android.content.Intent
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.mollydrop.app.core.NowPlaying
+import com.mollydrop.app.data.MusicCfg
+import com.mollydrop.app.data.MusicLook
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material3.OutlinedTextField
@@ -112,6 +127,7 @@ fun ScreensaverTab(state: AppState, open: (String) -> Unit) {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         ScreenTitle("屏保")
+        ProfileSwitcher(state) { selName = null }
 
         // ---- editable preview: same size as the phone frames in 編輯套組 ----
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -164,7 +180,12 @@ fun ScreensaverTab(state: AppState, open: (String) -> Unit) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SaverItem.entries.forEach { it ->
                         FilterChip(item == it, {
-                            Store.update { st -> st.copy(saver = st.saver.copy(layout = st.saver.layout.put(sel, it))) }
+                            Store.update { st ->
+                                val music = st.saver.music
+                                // The fallback can't be something that's now shown in its own slot.
+                                val m = if (it != SaverItem.NONE && music.fallback == it) music.copy(fallback = SaverItem.NONE) else music
+                                st.copy(saver = st.saver.copy(layout = st.saver.layout.put(sel, it), music = m))
+                            }
                         }, { Text(it.label) })
                     }
                 }
@@ -175,11 +196,120 @@ fun ScreensaverTab(state: AppState, open: (String) -> Unit) {
                     SaverItem.QUOTE -> QuotePanel(state, open)
                     SaverItem.COUNTDOWN -> CountdownPanel(state, small, open)
                     SaverItem.STRESS -> StressPanel(state, small)
+                    SaverItem.MUSIC -> MusicPanel(state, small)
                     SaverItem.NONE -> Unit
                 }
             }
         }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+/** ☀ / ☾ switch at the top, plus when ☀ is used. Each one has its own everything. */
+@Composable
+private fun ProfileSwitcher(state: AppState, onSwitched: () -> Unit) {
+    var timeFor by remember { mutableStateOf<String?>(null) }
+    var renaming by remember { mutableStateOf(false) }
+    val aName = state.nameOf(false)
+    val bName = state.nameOf(true)
+    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Segmented(
+                listOf(false, true), state.curIsB, { if (it) "☾ $bName" else "☀ $aName" },
+                { b -> if (b != state.curIsB) { Store.update { it.swapProfiles() }; onSwitched() } },
+                Modifier.weight(1f),
+            )
+            IconButton(onClick = { renaming = true }) { Icon(Icons.Filled.Edit, "改名") }
+        }
+        OutlinedCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(verticalArrangement = Arrangement.Center, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("☀ $aName 用在", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterVertically))
+                    OutlinedButton(onClick = { timeFor = "start" }, contentPadding = PaddingValues(horizontal = 10.dp)) { Text(hhmm(state.aStartMin)) }
+                    Text("到", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterVertically))
+                    OutlinedButton(onClick = { timeFor = "end" }, contentPadding = PaddingValues(horizontal = 10.dp)) { Text(hhmm(state.aEndMin)) }
+                }
+                Text("其他時間用 ☾ $bName。兩個各自有自己的版面、背景、摘錄，互不影響。", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+    timeFor?.let { which ->
+        val cur = if (which == "start") state.aStartMin else state.aEndMin
+        val tp = rememberTimePickerState(initialHour = cur / 60, initialMinute = cur % 60, is24Hour = true)
+        AlertDialog(
+            onDismissRequest = { timeFor = null },
+            confirmButton = {
+                TextButton(onClick = {
+                    val m = tp.hour * 60 + tp.minute
+                    Store.update { if (which == "start") it.copy(aStartMin = m) else it.copy(aEndMin = m) }
+                    timeFor = null
+                }) { Text("好") }
+            },
+            dismissButton = { TextButton(onClick = { timeFor = null }) { Text("取消") } },
+            text = { TimePicker(tp) },
+        )
+    }
+    if (renaming) {
+        var name by remember { mutableStateOf(state.curName) }
+        AlertDialog(
+            onDismissRequest = { renaming = false },
+            title = { Text("改名（正在編輯的這個）") },
+            text = { OutlinedTextField(name, { name = it }, singleLine = true) },
+            confirmButton = {
+                TextButton(onClick = {
+                    Store.update { it.copy(curName = name.trim().ifEmpty { it.curName }) }
+                    renaming = false
+                }) { Text("好") }
+            },
+            dismissButton = { TextButton(onClick = { renaming = false }) { Text("取消") } },
+        )
+    }
+}
+
+private fun hhmm(min: Int) = "%02d:%02d".format(min / 60, min % 60)
+
+@Composable
+private fun MusicPanel(state: AppState, small: Boolean) {
+    val context = LocalContext.current
+    val m = state.saver.music
+    fun upd(f: (MusicCfg) -> MusicCfg) = saver { it.copy(music = f(it.music)) }
+    // Re-check when coming back from the settings page.
+    var access by remember { mutableStateOf(NowPlaying.hasAccess(context)) }
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) { access = NowPlaying.hasAccess(context); NowPlaying.refresh(context) } }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
+    if (!access) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primaryContainer).padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("要開「通知存取權」才讀到正在播的歌", fontSize = 13.sp, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.weight(1f))
+            TextButton(onClick = {
+                runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+            }) { Text("去開") }
+        }
+    }
+    if (!small) LabeledRow("樣子") {
+        Segmented(MusicLook.entries.toList(), m.look, { it.label }, { v -> upd { it.copy(look = v) } }, Modifier.width(200.dp))
+    }
+    if (!small && m.look == MusicLook.CARD) {
+        SwitchRow("顯示封面", checked = m.showArt) { v -> upd { it.copy(showArt = v) } }
+        SwitchRow("播放按鈕", "上一首／暫停／下一首，放正中才有", m.controls) { v -> upd { it.copy(controls = v) } }
+    }
+    LabeledRow("大小") {
+        Segmented(TextSize.entries.toList(), m.size, { it.label }, { v -> upd { it.copy(size = v) } }, Modifier.width(180.dp))
+    }
+    Text("沒在播的時候顯示", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val used = Slot.entries.map { state.saver.layout.at(it) }.toSet()
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(SaverItem.STRESS, SaverItem.CLOCK, SaverItem.DATE, SaverItem.QUOTE, SaverItem.COUNTDOWN, SaverItem.NONE).forEach { it ->
+            val taken = it != SaverItem.NONE && it in used
+            FilterChip(m.fallback == it, { upd { c -> c.copy(fallback = it) } }, { Text(if (taken) "${it.label}（已用）" else it.label) }, enabled = !taken)
+        }
     }
 }
 
