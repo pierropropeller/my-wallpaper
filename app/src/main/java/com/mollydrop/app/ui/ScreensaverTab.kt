@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedCard
@@ -196,7 +197,7 @@ fun ScreensaverTab(state: AppState, open: (String) -> Unit) {
                     SaverItem.QUOTE -> QuotePanel(state, open)
                     SaverItem.COUNTDOWN -> CountdownPanel(state, small, open)
                     SaverItem.STRESS -> StressPanel(state, small)
-                    SaverItem.MUSIC -> MusicPanel(state, small)
+                    SaverItem.MUSIC -> MusicPanel(state, small, open)
                     SaverItem.NONE -> Unit
                 }
             }
@@ -269,7 +270,7 @@ private fun ProfileSwitcher(state: AppState, onSwitched: () -> Unit) {
 private fun hhmm(min: Int) = "%02d:%02d".format(min / 60, min % 60)
 
 @Composable
-private fun MusicPanel(state: AppState, small: Boolean) {
+private fun MusicPanel(state: AppState, small: Boolean, open: (String) -> Unit) {
     val context = LocalContext.current
     val m = state.saver.music
     fun upd(f: (MusicCfg) -> MusicCfg) = saver { it.copy(music = f(it.music)) }
@@ -309,6 +310,20 @@ private fun MusicPanel(state: AppState, small: Boolean) {
         listOf(SaverItem.STRESS, SaverItem.CLOCK, SaverItem.DATE, SaverItem.QUOTE, SaverItem.COUNTDOWN, SaverItem.NONE).forEach { it ->
             val taken = it != SaverItem.NONE && it in used
             FilterChip(m.fallback == it, { upd { c -> c.copy(fallback = it) } }, { Text(if (taken) "${it.label}（已用）" else it.label) }, enabled = !taken)
+        }
+    }
+    // The fallback's own settings, right here.
+    val fb = m.fallback
+    if (fb != SaverItem.NONE && fb !in used) {
+        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+        Text("沒在播時的「${fb.label}」", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        when (fb) {
+            SaverItem.CLOCK -> ClockPanel(state, small)
+            SaverItem.DATE -> DatePanel(state, small)
+            SaverItem.QUOTE -> QuotePanel(state, open)
+            SaverItem.COUNTDOWN -> CountdownPanel(state, small, open)
+            SaverItem.STRESS -> StressPanel(state, small)
+            else -> Unit
         }
     }
 }
@@ -412,9 +427,9 @@ private fun CountdownPanel(state: AppState, small: Boolean, open: (String) -> Un
     val now = rememberNow()
     val stats = remember(c, state, now) { runCatching { WorkDays.compute(c, state, now) }.getOrNull() }
     if (!small) {
-        LabeledRow("進度條") {
-            Segmented(BarMode.entries.toList(), c.bar, { it.label }, { v -> upd { it.copy(bar = v) } }, Modifier.width(220.dp))
-        }
+        Text("進度條", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Segmented(BarMode.entries.toList(), c.bar, { it.label }, { v -> upd { it.copy(bar = v) } }, Modifier.fillMaxWidth())
+        if (c.bar == BarMode.MAX) Text("全年和本日哪個大就顯示哪個", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("寬度", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Slider(

@@ -427,7 +427,8 @@ private fun Countdown(v: WorkStats, state: AppState, now: LocalDateTime, scale: 
     val tk = c.textSize.k
     // 點擊切換: tapping only swaps the percentage (and the bar) between 全年 and 本日.
     var showDay by remember(c.bar) { mutableStateOf(c.bar == BarMode.DAY) }
-    val fraction = if (showDay) dayFraction(c, now) else v.fraction
+    // 取大的: whichever of 全年 / 本日 is further along.
+    val fraction = if (c.bar == BarMode.MAX) max(dayFraction(c, now), v.fraction) else if (showDay) dayFraction(c, now) else v.fraction
     val percent = "${(fraction * 100).roundToInt()}%"
     val chosen = c.texts
     val tap = if (c.bar == BarMode.TOGGLE) Modifier.pointerInput(Unit) { detectTapGestures { showDay = !showDay } } else Modifier

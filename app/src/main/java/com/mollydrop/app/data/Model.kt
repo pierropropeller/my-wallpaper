@@ -138,7 +138,7 @@ data class StressCfg(
 
 /** What the countdown progress bar shows. */
 @Serializable
-enum class BarMode(val label: String) { YEAR("全年"), DAY("本日"), TOGGLE("點擊切換") }
+enum class BarMode(val label: String) { YEAR("全年"), DAY("本日"), MAX("取大的"), TOGGLE("點擊切換") }
 
 /** Where the charging screensaver gets its background from. */
 @Serializable
