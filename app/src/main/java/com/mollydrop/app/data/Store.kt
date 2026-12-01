@@ -52,7 +52,7 @@ object Store {
             }.getOrElse {
                 log("讀取設定失敗，改用預設值：${it.message}")
                 AppState()
-            }
+            }.ensureProfiles(::newId)
             loaded = true
         }
     }
@@ -87,7 +87,7 @@ object Store {
         val used = (
             s.sets.flatMap { listOfNotNull(it.home?.path, it.lock?.path) } +
                 s.specials.flatMap { sp -> listOf(sp.light, sp.dark).flatMap { listOfNotNull(it.home?.path, it.lock?.path) } } +
-                listOfNotNull(s.saver.custom?.path, s.otherProfile?.saver?.custom?.path)
+                listOfNotNull(s.saver.custom?.path) + s.profiles.mapNotNull { it.saver.custom?.path }
             ).toSet()
         imageDir.listFiles()?.forEach { if (it.absolutePath !in used) it.delete() }
     }

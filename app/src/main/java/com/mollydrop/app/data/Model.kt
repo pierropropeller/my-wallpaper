@@ -309,46 +309,130 @@ data class AppState(
     /** Daily switch time; before this time "today" still counts as yesterday. */
     val changeHour: Int = 0,
     val changeMinute: Int = 0,
-    /**
-     * Two independent screensavers (☀ A / ☾ B). The one being edited lives in [saver]/[clock]/[quote]/[countdown]
-     * (so every editor keeps working unchanged); the other one is parked in [otherProfile].
-     */
+    // ---- old two-profile fields (v0.4.14–0.4.15); only read once to migrate ----
     val curIsB: Boolean = false,
     val curName: String = "上班",
     val otherProfile: SaverProfile? = null,
-    /** ☀ A is used between these minutes of the day; ☾ B the rest of the time. */
     val aStartMin: Int = 540,
     val aEndMin: Int = 1080,
+    /**
+     * Screensavers in priority order (first = 1 = highest). The one being edited ([editId]) lives in
+     * [saver]/[clock]/[quote]/[countdown] so every editor keeps working unchanged; its list entry is stale.
+     */
+    val profiles: List<SaverProfile> = emptyList(),
+    val editId: String = "",
+    /** Used when no rule matches. null = don't show a screensaver. */
+    val fallbackId: String? = null,
 ) {
     fun set(id: String?): WallSet? = id?.let { i -> sets.firstOrNull { it.id == i } }
 
-    val otherName: String get() = otherProfile?.name ?: if (curIsB) "上班" else "睡覺"
-    fun nameOf(b: Boolean): String = if (b == curIsB) curName else otherName
-
-    /** Swap which screensaver is being edited. The other one starts as a copy of this one the first time. */
-    fun swapProfiles(): AppState {
-        val o = otherProfile ?: SaverProfile(otherName, saver, clock, quote, countdown)
-        return copy(
-            saver = o.saver, clock = o.clock, quote = o.quote, countdown = o.countdown,
-            otherProfile = SaverProfile(curName, saver, clock, quote, countdown),
-            curName = o.name, curIsB = !curIsB,
-        )
+    /** A profile with live content for the one being edited. */
+    fun profile(id: String): SaverProfile? = profiles.firstOrNull { it.id == id }?.let {
+        if (it.id == editId) it.copy(saver = saver, clock = clock, quote = quote, countdown = countdown) else it
     }
 
-    /** The state with the screensaver that should show at [minuteOfDay] swapped in. */
-    fun forMinute(minuteOfDay: Int): AppState {
-        val inA = if (aStartMin <= aEndMin) minuteOfDay in aStartMin until aEndMin
-        else minuteOfDay >= aStartMin || minuteOfDay < aEndMin
-        return if (inA == !curIsB) this else swapProfiles()
+    /** This state showing profile [id]'s screensaver. */
+    fun showing(id: String): AppState {
+        if (id == editId) return this
+        val p = profiles.firstOrNull { it.id == id } ?: return this
+        return copy(saver = p.saver, clock = p.clock, quote = p.quote, countdown = p.countdown)
+    }
+
+    /** Start editing [id]: park the current one in the list, load [id] at the top level. */
+    fun editProfile(id: String): AppState {
+        if (id == editId) return this
+        val target = profiles.firstOrNull { it.id == id } ?: return this
+        val parked = profiles.map { if (it.id == editId) it.copy(saver = saver, clock = clock, quote = quote, countdown = countdown) else it }
+        return copy(profiles = parked, editId = id, saver = target.saver, clock = target.clock, quote = target.quote, countdown = target.countdown)
+    }
+
+    fun updateProfile(id: String, f: (SaverProfile) -> SaverProfile): AppState =
+        copy(profiles = profiles.map { if (it.id == id) f(it) else it })
+
+    /** Moves the edited content back into the list so the list is complete (for saving a copy etc.). */
+    fun syncedProfiles(): List<SaverProfile> = profiles.map { profile(it.id)!! }
+
+    /** First profile (by priority) whose rule matches; else the fallback; null = no screensaver. */
+    fun pickProfile(ctx: RuleContext): String? =
+        profiles.firstOrNull { it.rule.matches(ctx) }?.id ?: fallbackId?.takeIf { f -> profiles.any { it.id == f } }
+
+    /** Older versions had one or two fixed screensavers. Turns them into the profile list. */
+    fun ensureProfiles(newId: () -> String): AppState {
+        if (profiles.isNotEmpty()) return if (profiles.any { it.id == editId }) this else copy(editId = profiles.first().id).let { st ->
+            val p = profiles.first(); st.copy(saver = p.saver, clock = p.clock, quote = p.quote, countdown = p.countdown)
+        }
+        val cur = SaverProfile(newId(), curName, saver, clock, quote, countdown)
+        val list = if (otherProfile == null) {
+            listOf(cur)
+        } else {
+            val other = otherProfile.copy(id = newId())
+            // ☀ (A) had the time window; ☾ (B) was "the rest of the time".
+            val a = (if (curIsB) other else cur).copy(rule = ProfileRule(useTime = true, startMin = aStartMin, endMin = aEndMin))
+            val b = if (curIsB) cur else other
+            listOf(a, b)
+        }
+        val fb = if (list.size == 2) list[1].id else list[0].id
+        return copy(profiles = list, editId = cur.id, fallbackId = fb, otherProfile = null)
     }
 }
 
-/** A parked screensaver: everything it shows is its own. */
+/** What the phone looks like right now, for matching rules. */
+data class RuleContext(val dayOfWeek: Int, val minuteOfDay: Int, val connectedSsid: String?, val nearbySsids: Set<String>?)
+
+@Serializable
+enum class WifiMode(val label: String) { CONNECTED("連著"), NEARBY("附近有"), NOT_NEARBY("附近沒有") }
+
+/** When a screensaver applies. With both parts on, [needBoth] decides AND vs OR. No part on = never. */
+@Serializable
+data class ProfileRule(
+    val useTime: Boolean = false,
+    /** 1 = Monday … 7 = Sunday */
+    val days: Set<Int> = (1..7).toSet(),
+    val allDay: Boolean = false,
+    val startMin: Int = 540,
+    val endMin: Int = 1080,
+    val useWifi: Boolean = false,
+    val wifiMode: WifiMode = WifiMode.CONNECTED,
+    val ssids: List<String> = emptyList(),
+    val needBoth: Boolean = true,
+) {
+    fun timeMatches(c: RuleContext): Boolean {
+        if (allDay) return c.dayOfWeek in days
+        return if (startMin <= endMin) {
+            c.dayOfWeek in days && c.minuteOfDay in startMin until endMin
+        } else {
+            // Overnight (e.g. 23:00–08:00): the early-morning part belongs to the day it started on.
+            (c.dayOfWeek in days && c.minuteOfDay >= startMin) ||
+                (((c.dayOfWeek + 5) % 7 + 1) in days && c.minuteOfDay < endMin)
+        }
+    }
+
+    fun wifiMatches(c: RuleContext): Boolean {
+        if (ssids.isEmpty()) return false
+        return when (wifiMode) {
+            WifiMode.CONNECTED -> c.connectedSsid != null && c.connectedSsid in ssids
+            WifiMode.NEARBY -> (c.nearbySsids.orEmpty() + listOfNotNull(c.connectedSsid)).any { it in ssids }
+            // Unknown scan results count as "not nearby" only if we're also not connected to one of them.
+            WifiMode.NOT_NEARBY -> (c.nearbySsids.orEmpty() + listOfNotNull(c.connectedSsid)).none { it in ssids }
+        }
+    }
+
+    fun matches(c: RuleContext): Boolean = when {
+        useTime && useWifi -> if (needBoth) timeMatches(c) && wifiMatches(c) else timeMatches(c) || wifiMatches(c)
+        useTime -> timeMatches(c)
+        useWifi -> wifiMatches(c)
+        else -> false
+    }
+}
+
+/** One screensaver: everything it shows is its own, plus when it applies. */
 @Serializable
 data class SaverProfile(
+    val id: String = "",
     val name: String,
     val saver: SaverCfg = SaverCfg(),
     val clock: ClockCfg = ClockCfg(),
     val quote: QuoteCfg = QuoteCfg(),
     val countdown: CountdownCfg = CountdownCfg(),
+    val rule: ProfileRule = ProfileRule(),
 )

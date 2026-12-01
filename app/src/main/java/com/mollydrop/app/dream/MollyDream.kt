@@ -12,7 +12,11 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.mollydrop.app.core.Wifi
+import com.mollydrop.app.data.RuleContext
 import com.mollydrop.app.data.Store
+import com.mollydrop.app.data.WifiMode
+import java.time.LocalDateTime
 import com.mollydrop.app.ui.ScreensaverContent
 
 /** The charging screensaver ("Daydream"). Hosts the same Compose UI as the in-app preview. */
@@ -38,14 +42,25 @@ class MollyDream : DreamService(), LifecycleOwner, SavedStateRegistryOwner {
         isFullscreen = true
         isScreenBright = false
 
+        // Pick which screensaver to show once, when it starts: first matching rule wins.
+        val st0 = Store.state.value
+        val now = LocalDateTime.now()
+        val needScan = st0.profiles.any { it.rule.useWifi && it.rule.wifiMode != WifiMode.CONNECTED }
+        val ctx = RuleContext(now.dayOfWeek.value, now.hour * 60 + now.minute, Wifi.connected(this), if (needScan) Wifi.nearby(this) else null)
+        val pickedId = st0.pickProfile(ctx)
+        if (pickedId == null) {
+            // Nothing matches and no fallback: no screensaver.
+            Store.log("屏保：沒有符合的規則，不顯示")
+            finish()
+            return
+        }
+
         val view = ComposeView(this).apply {
             setViewTreeLifecycleOwner(this@MollyDream)
             setViewTreeSavedStateRegistryOwner(this@MollyDream)
             setContent {
                 val state by Store.state.collectAsStateWithLifecycle()
-                // Pick ☀ / ☾ once, by the time the screensaver starts.
-                val minute = androidx.compose.runtime.remember { java.time.LocalTime.now().let { it.hour * 60 + it.minute } }
-                ScreensaverContent(state.forMinute(minute), onBackgroundTap = { finish() })
+                ScreensaverContent(state.showing(pickedId), onBackgroundTap = { finish() })
             }
         }
         setContentView(view)

@@ -5,7 +5,8 @@ package com.mollydrop.app.ui
 import android.content.Intent
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -128,7 +129,7 @@ fun ScreensaverTab(state: AppState, open: (String) -> Unit) {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         ScreenTitle("屏保")
-        ProfileSwitcher(state) { selName = null }
+        ProfileSwitcher(state, open) { selName = null }
 
         // ---- editable preview: same size as the phone frames in 編輯套組 ----
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -206,64 +207,32 @@ fun ScreensaverTab(state: AppState, open: (String) -> Unit) {
     }
 }
 
-/** ☀ / ☾ switch at the top, plus when ☀ is used. Each one has its own everything. */
+/** ① ② ③ … pills to pick which screensaver to edit, plus when it's used (opens the rules). */
 @Composable
-private fun ProfileSwitcher(state: AppState, onSwitched: () -> Unit) {
-    var timeFor by remember { mutableStateOf<String?>(null) }
-    var renaming by remember { mutableStateOf(false) }
-    val aName = state.nameOf(false)
-    val bName = state.nameOf(true)
+private fun ProfileSwitcher(state: AppState, open: (String) -> Unit, onSwitched: () -> Unit) {
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Segmented(
-                listOf(false, true), state.curIsB, { if (it) "☾ $bName" else "☀ $aName" },
-                { b -> if (b != state.curIsB) { Store.update { it.swapProfiles() }; onSwitched() } },
-                Modifier.weight(1f),
-            )
-            IconButton(onClick = { renaming = true }) { Icon(Icons.Filled.Edit, "改名") }
-        }
-        OutlinedCard(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                FlowRow(verticalArrangement = Arrangement.Center, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("☀ $aName 用在", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterVertically))
-                    OutlinedButton(onClick = { timeFor = "start" }, contentPadding = PaddingValues(horizontal = 10.dp)) { Text(hhmm(state.aStartMin)) }
-                    Text("到", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterVertically))
-                    OutlinedButton(onClick = { timeFor = "end" }, contentPadding = PaddingValues(horizontal = 10.dp)) { Text(hhmm(state.aEndMin)) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                state.profiles.forEachIndexed { i, p ->
+                    FilterChip(
+                        p.id == state.editId,
+                        { if (p.id != state.editId) { Store.update { it.editProfile(p.id) }; onSwitched() } },
+                        { Text("${i + 1}  ${p.name}") },
+                    )
                 }
-                Text("其他時間用 ☾ $bName。兩個各自有自己的版面、背景、摘錄，互不影響。", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            IconButton(onClick = { open(Sub.PROFILES) }) { Icon(Icons.Filled.Tune, "屏保規則和排序") }
+        }
+        val cur = state.profile(state.editId)
+        if (cur != null) OutlinedCard(onClick = { open(Sub.rule(cur.id)) }, modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("這個屏保什麼時候用", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(state.ruleSummary(cur), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Text("規則 ›", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
             }
         }
-    }
-    timeFor?.let { which ->
-        val cur = if (which == "start") state.aStartMin else state.aEndMin
-        val tp = rememberTimePickerState(initialHour = cur / 60, initialMinute = cur % 60, is24Hour = true)
-        AlertDialog(
-            onDismissRequest = { timeFor = null },
-            confirmButton = {
-                TextButton(onClick = {
-                    val m = tp.hour * 60 + tp.minute
-                    Store.update { if (which == "start") it.copy(aStartMin = m) else it.copy(aEndMin = m) }
-                    timeFor = null
-                }) { Text("好") }
-            },
-            dismissButton = { TextButton(onClick = { timeFor = null }) { Text("取消") } },
-            text = { TimePicker(tp) },
-        )
-    }
-    if (renaming) {
-        var name by remember { mutableStateOf(state.curName) }
-        AlertDialog(
-            onDismissRequest = { renaming = false },
-            title = { Text("改名（正在編輯的這個）") },
-            text = { OutlinedTextField(name, { name = it }, singleLine = true) },
-            confirmButton = {
-                TextButton(onClick = {
-                    Store.update { it.copy(curName = name.trim().ifEmpty { it.curName }) }
-                    renaming = false
-                }) { Text("好") }
-            },
-            dismissButton = { TextButton(onClick = { renaming = false }) { Text("取消") } },
-        )
     }
 }
 

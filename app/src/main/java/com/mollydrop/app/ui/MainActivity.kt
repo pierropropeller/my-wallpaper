@@ -37,6 +37,8 @@ object Sub {
     const val COUNTDOWNS = "countdowns"
     const val PREVIEW = "preview"
     const val LOG = "log"
+    const val PROFILES = "profiles"
+    fun rule(id: String) = "rule:$id"
 }
 
 class MainActivity : ComponentActivity() {
@@ -72,6 +74,12 @@ private fun App() {
         sub == Sub.COUNTDOWNS -> CountdownEditor(state, onDone = close)
         sub == Sub.PREVIEW -> PreviewScreen(state, onDone = close)
         sub == Sub.LOG -> LogScreen(onDone = close)
+        sub == Sub.PROFILES -> ProfilesScreen(state, openRule = { sub = Sub.rule(it) }, onDone = close)
+        sub.startsWith("rule:") -> RuleEditor(
+            state, sub.removePrefix("rule:"),
+            editLayout = { Store.update { s -> s.editProfile(sub.removePrefix("rule:")) }; tab = 1; close() },
+            onDone = { sub = Sub.PROFILES },
+        )
         else -> Scaffold(
             bottomBar = {
                 NavigationBar {
