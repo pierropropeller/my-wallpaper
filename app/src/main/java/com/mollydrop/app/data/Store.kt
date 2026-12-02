@@ -38,6 +38,9 @@ object Store {
 
     @Volatile private var loaded = false
 
+    /** True when state.json existed but couldn't be read: never delete images in that case. */
+    @Volatile private var loadFailed = false
+
     fun init(context: Context) {
         if (loaded) return
         synchronized(this) {
@@ -50,7 +53,10 @@ object Store {
                     if ("\"layout\"" in text) st else migrateLayout(st)
                 } else AppState()
             }.getOrElse {
-                log("讀取設定失敗，改用預設值：${it.message}")
+                loadFailed = true
+                val backup = File(appContext.filesDir, "state.broken-${System.currentTimeMillis()}.json")
+                runCatching { stateFile.copyTo(backup, overwrite = true) }
+                log("讀取設定失敗，已備份到 ${backup.name}，改用預設值：${it.message}")
                 AppState()
             }.ensureProfiles(::newId)
             loaded = true
@@ -83,6 +89,7 @@ object Store {
 
     /** Deletes image files that no set references any more. */
     fun cleanupImages() {
+        if (loadFailed) return
         val s = _state.value
         val used = (
             s.sets.flatMap { listOfNotNull(it.home?.path, it.lock?.path) } +
