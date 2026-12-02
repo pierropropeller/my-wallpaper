@@ -132,6 +132,15 @@ object Store {
         get() = prefs.getString("lastAppliedAt", null)
         set(v) { prefs.edit().putString("lastAppliedAt", v).apply() }
 
+    /** Wallpaper ids the system gave back when we last set them (-1 = unknown / not set by us). */
+    var lastHomeId: Int
+        get() = prefs.getInt("lastHomeId", -1)
+        set(v) { prefs.edit().putInt("lastHomeId", v).apply() }
+
+    var lastLockId: Int
+        get() = prefs.getInt("lastLockId", -1)
+        set(v) { prefs.edit().putInt("lastLockId", v).apply() }
+
     fun newId(): String = UUID.randomUUID().toString().take(8)
 
     /** Older versions had on/off switches instead of the five-slot layout. */

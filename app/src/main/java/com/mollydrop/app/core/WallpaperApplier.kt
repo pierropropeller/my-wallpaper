@@ -52,18 +52,22 @@ object WallpaperApplier {
             Today.effectiveDate(state), dark, set.id, home, lock,
             state.toggles.applyHome, state.toggles.applyLock,
         ).joinToString("|")
-        if (!force && key == Store.lastAppliedKey) return Result.Skipped
+        val wm = WallpaperManager.getInstance(context)
+        val toHome = if (state.toggles.applyHome) home else null
+        val toLock = if (state.toggles.applyLock) lock else null
+        val replaced = key == Store.lastAppliedKey && replacedBySomeoneElse(wm, toHome != null, toLock != null && toLock != toHome)
+        if (!force && key == Store.lastAppliedKey && !replaced) return Result.Skipped
+        if (replaced) Store.log("壁紙被其他東西換走了，套回去")
 
         return try {
-            val wm = WallpaperManager.getInstance(context)
             val (sw, sh) = screenSize(context)
-            val toHome = if (state.toggles.applyHome) home else null
-            val toLock = if (state.toggles.applyLock) lock else null
             if (toHome != null && toHome == toLock) {
-                setOne(wm, toHome, sw, sh, WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK)
+                val id = setOne(wm, toHome, sw, sh, WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK)
+                Store.lastHomeId = id
+                Store.lastLockId = -1
             } else {
-                toHome?.let { setOne(wm, it, sw, sh, WallpaperManager.FLAG_SYSTEM) }
-                toLock?.let { setOne(wm, it, sw, sh, WallpaperManager.FLAG_LOCK) }
+                Store.lastHomeId = toHome?.let { setOne(wm, it, sw, sh, WallpaperManager.FLAG_SYSTEM) } ?: -1
+                Store.lastLockId = toLock?.let { setOne(wm, it, sw, sh, WallpaperManager.FLAG_LOCK) } ?: -1
             }
             Store.lastAppliedKey = key
             Store.lastAppliedAt = LocalDateTime.now().format(DateTimeFormatter.ofPattern("MM/dd HH:mm"))
@@ -76,10 +80,25 @@ object WallpaperApplier {
         }
     }
 
-    private fun setOne(wm: WallpaperManager, spec: ImageSpec, sw: Int, sh: Int, which: Int) {
+    /** Returns the id the system gave the new wallpaper (0 if it didn't say). */
+    private fun setOne(wm: WallpaperManager, spec: ImageSpec, sw: Int, sh: Int, which: Int): Int {
         val bmp = render(spec, sw, sh)
-        wm.setBitmap(bmp, null, true, which)
+        val id = wm.setBitmap(bmp, null, true, which)
         bmp.recycle()
+        return id
+    }
+
+    /**
+     * True when the wallpaper we set earlier is no longer the one showing (another app, a Pixel
+     * auto-rotating collection, a system reset…). Only trusts ids we actually recorded.
+     */
+    private fun replacedBySomeoneElse(wm: WallpaperManager, checkHome: Boolean, checkLockSeparately: Boolean): Boolean = try {
+        val home = Store.lastHomeId
+        val lock = Store.lastLockId
+        (checkHome && home > 0 && wm.getWallpaperId(WallpaperManager.FLAG_SYSTEM) != home) ||
+            (checkLockSeparately && lock > 0 && wm.getWallpaperId(WallpaperManager.FLAG_LOCK) != lock)
+    } catch (_: Throwable) {
+        false
     }
 
     /** Builds a screen-sized bitmap showing the chosen part of the image. */
