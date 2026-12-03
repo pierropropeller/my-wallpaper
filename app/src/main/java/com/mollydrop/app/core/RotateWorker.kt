@@ -27,6 +27,8 @@ class RotateWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
     override suspend fun doWork(): Result {
         val res = WallpaperApplier.applyIfNeeded(applicationContext)
         if (res is WallpaperApplier.Result.Failed) notifyFailure(applicationContext, res.reason)
+        // Quotes, countdown and the date move on: keep the lock-screen widgets fresh too.
+        com.mollydrop.app.widget.LockWidget.updateAll(applicationContext)
         return Result.success()
     }
 

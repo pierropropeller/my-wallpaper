@@ -87,6 +87,7 @@ object NowPlaying {
             art = md.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: md.getBitmap(MediaMetadata.METADATA_KEY_ART),
             playing = isPlaying(c),
         )
+        appContext?.let { com.mollydrop.app.widget.LockWidget.onTrackChanged(it) }
     }
 
     fun playPause() {

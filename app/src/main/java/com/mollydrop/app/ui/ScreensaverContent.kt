@@ -620,24 +620,25 @@ private fun rememberTrack(): Track? {
 @Composable
 private fun MusicView(t: Track, cfg: MusicCfg, small: Boolean, center: Boolean, scale: Float) {
     val k = cfg.size.k
+    val fam = Fonts.family(cfg.font)
     if (small || cfg.look == MusicLook.LINE) {
         Text(
             if (t.artist.isBlank()) "♬ ${t.title}" else "♬ ${t.title} – ${t.artist}",
-            style = shadowed((17 * k * scale).sp, FontFamily.Default),
+            style = shadowed((17 * k * scale).sp, fam),
             color = Color.White.copy(alpha = 0.92f),
             maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 24.dp * scale),
         )
         return
     }
-    val art = ((if (center) 76 else 56) * k).dp * scale
+    val art = ((if (center) 76 else 56) * cfg.artSize.k).dp * scale
     Row(
         Modifier.padding(horizontal = 28.dp * scale),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp * scale),
     ) {
         if (cfg.showArt) {
-            val shape = RoundedCornerShape(art * 0.22f)
+            val shape = RoundedCornerShape(art * (cfg.artRadius.coerceIn(0, 50) / 100f))
             val bmp = t.art
             if (bmp != null) {
                 Image(bmp.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(art).clip(shape))
@@ -648,9 +649,9 @@ private fun MusicView(t: Track, cfg: MusicCfg, small: Boolean, center: Boolean, 
             }
         }
         Column(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(2.dp * scale)) {
-            Text(t.title, style = shadowed((17 * k * scale).sp, FontFamily.Default, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(t.title, style = shadowed((17 * k * scale).sp, fam, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (t.artist.isNotBlank()) {
-                Text(t.artist, style = shadowed((13 * k * scale).sp, FontFamily.Default), color = Color.White.copy(alpha = 0.72f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(t.artist, style = shadowed((13 * k * scale).sp, fam), color = Color.White.copy(alpha = 0.72f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (center && cfg.controls) {
                 val icon = 20.dp * k * scale

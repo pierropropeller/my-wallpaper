@@ -172,7 +172,18 @@ data class MusicCfg(
     val controls: Boolean = true,
     val size: TextSize = TextSize.M,
     val fallback: SaverItem = SaverItem.STRESS,
+    val font: FontChoice = FontChoice.DEFAULT,
+    val artSize: TextSize = TextSize.M,
+    /** Cover corner radius, 0..50 (% of the cover's side; 50 = circle). */
+    val artRadius: Int = 22,
 )
+
+/** One thing ticked for the lock screen: [item] as set up in screensaver [profileId]. At most [LockPick.MAX]. */
+@Serializable
+data class LockPick(val profileId: String, val item: SaverItem) {
+    val key get() = "$profileId:${item.name}"
+    companion object { const val MAX = 3 }
+}
 
 /** Index 0 = Monday … 6 = Sunday. Value = set id or null (keep current wallpaper). */
 @Serializable
@@ -323,6 +334,8 @@ data class AppState(
     val editId: String = "",
     /** Used when no rule matches. null = don't show a screensaver. */
     val fallbackId: String? = null,
+    /** 鎖屏小工具: what the MollyDrop lock-screen widgets can show, in the order ticked. */
+    val lockPicks: List<LockPick> = emptyList(),
 ) {
     fun set(id: String?): WallSet? = id?.let { i -> sets.firstOrNull { it.id == i } }
 
@@ -344,6 +357,16 @@ data class AppState(
         val target = profiles.firstOrNull { it.id == id } ?: return this
         val parked = profiles.map { if (it.id == editId) it.copy(saver = saver, clock = clock, quote = quote, countdown = countdown) else it }
         return copy(profiles = parked, editId = id, saver = target.saver, clock = target.clock, quote = target.quote, countdown = target.countdown)
+    }
+
+    /** Ticks / unticks [item] of profile [id] for the lock screen. Ticking past the limit does nothing. */
+    fun toggleLock(id: String, item: SaverItem): AppState {
+        val p = LockPick(id, item)
+        return when {
+            lockPicks.any { it.key == p.key } -> copy(lockPicks = lockPicks.filter { it.key != p.key })
+            lockPicks.size >= LockPick.MAX -> this
+            else -> copy(lockPicks = lockPicks + p)
+        }
     }
 
     fun updateProfile(id: String, f: (SaverProfile) -> SaverProfile): AppState =

@@ -20,6 +20,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.mollydrop.app.core.NowPlaying
 import com.mollydrop.app.data.MusicCfg
 import com.mollydrop.app.data.MusicLook
+import com.mollydrop.app.data.LockPick
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material3.OutlinedTextField
@@ -77,6 +78,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -191,6 +193,7 @@ fun ScreensaverTab(state: AppState, open: (String) -> Unit) {
                         }, { Text(it.label) })
                     }
                 }
+                if (item != SaverItem.CLOCK && item != SaverItem.NONE) LockToggle(state, item, open)
                 val small = sel.textOnly
                 when (item) {
                     SaverItem.CLOCK -> ClockPanel(state, small)
@@ -270,9 +273,24 @@ private fun MusicPanel(state: AppState, small: Boolean, open: (String) -> Unit) 
         SwitchRow("顯示封面", checked = m.showArt) { v -> upd { it.copy(showArt = v) } }
         SwitchRow("播放按鈕", "上一首／暫停／下一首，放正中才有", m.controls) { v -> upd { it.copy(controls = v) } }
     }
-    LabeledRow("大小") {
+    LabeledRow("文字大小") {
         Segmented(TextSize.entries.toList(), m.size, { it.label }, { v -> upd { it.copy(size = v) } }, Modifier.width(180.dp))
     }
+    if (!small && m.look == MusicLook.CARD && m.showArt) {
+        LabeledRow("圖片大小") {
+            Segmented(TextSize.entries.toList(), m.artSize, { it.label }, { v -> upd { it.copy(artSize = v) } }, Modifier.width(180.dp))
+        }
+        LabeledRow("封面圓角") {
+            Slider(
+                value = m.artRadius.toFloat(),
+                onValueChange = { v -> upd { it.copy(artRadius = v.toInt()) } },
+                valueRange = 0f..50f,
+                modifier = Modifier.width(150.dp),
+            )
+            Text("${m.artRadius}%", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(40.dp).padding(start = 6.dp))
+        }
+    }
+    FontPills(m.font) { f -> upd { it.copy(font = f) } }
     Text("沒在播的時候顯示", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     val used = Slot.entries.map { state.saver.layout.at(it) }.toSet()
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -294,6 +312,29 @@ private fun MusicPanel(state: AppState, small: Boolean, open: (String) -> Unit) 
             SaverItem.STRESS -> StressPanel(state, small)
             else -> Unit
         }
+    }
+}
+
+/** 也放上鎖屏小工具: tick this profile's [item] for the lock screen (at most 3 in total). */
+@Composable
+private fun LockToggle(state: AppState, item: SaverItem, open: (String) -> Unit) {
+    val id = state.editId
+    val on = state.lockPicks.any { it.profileId == id && it.item == item }
+    val full = !on && state.lockPicks.size >= LockPick.MAX
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("也放上鎖屏小工具", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Switch(checked = on, enabled = !full, onCheckedChange = { Store.update { it.toggleLock(id, item) } })
+        }
+        Text(
+            if (full) "已經勾滿 ${LockPick.MAX} 樣（全部屏保加起來），要先拿走一樣" else "已勾 ${state.lockPicks.size}/${LockPick.MAX} 樣 · 位置在鎖屏那邊拖",
+            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.clickable { open(Sub.LOCK_WIDGETS) },
+        )
     }
 }
 
