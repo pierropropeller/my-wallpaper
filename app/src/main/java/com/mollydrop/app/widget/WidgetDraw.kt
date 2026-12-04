@@ -59,7 +59,7 @@ object WidgetDraw {
         var l: StaticLayout
         while (true) {
             l = layout(text, paint(size, tf, alpha), w, Layout.Alignment.ALIGN_CENTER, maxLines)
-            if (l.height <= h || size < 10f) break
+            if (l.height <= h || size < 9f) break
             size *= 0.9f
         }
         c.save()
@@ -85,7 +85,7 @@ object WidgetDraw {
             SaverItem.QUOTE -> {
                 val q = quote(state, now)
                 if (q == null) fitCentered(c, "還沒有摘錄", Typeface.DEFAULT, 14 * scale, w, h, alpha = 0.7f)
-                else fitCentered(c, "「$q」", face(state.quote.font), 18 * state.quote.size.k * 1.1f * scale, w, h)
+                else fitCentered(c, "「$q」", face(state.quote.font), 18 * state.quote.size.k * 1.1f * scale, w, h, maxLines = 12)
             }
             SaverItem.DATE -> fitCentered(c, DateText.date(now, state.clock), face(state.saver.date.font), 20 * state.saver.date.size.k * scale, w, h, maxLines = 2)
             SaverItem.COUNTDOWN -> countdown(c, state, now, w, h, scale, showDay)
@@ -119,8 +119,16 @@ object WidgetDraw {
         return ((m - c.dayStartMin).toFloat() / span).coerceIn(0f, 1f)
     }
 
-    private fun countdown(c: Canvas, state: AppState, now: LocalDateTime, w: Int, h: Int, scale: Float, showDay: Boolean?) {
+    private fun countdown(c: Canvas, state: AppState, now: LocalDateTime, fullW: Int, h: Int, scale: Float, showDay: Boolean?) {
         val cfg = state.countdown
+        // Same 進度條寬度 as the screensaver, centred.
+        val w = (fullW * cfg.barWidth.coerceIn(0.4f, 1f)).roundToInt()
+        c.save()
+        c.translate((fullW - w) / 2f, 0f)
+        try { drawCountdown(c, cfg, state, now, w, h, scale, showDay) } finally { c.restore() }
+    }
+
+    private fun drawCountdown(c: Canvas, cfg: CountdownCfg, state: AppState, now: LocalDateTime, w: Int, h: Int, scale: Float, showDay: Boolean?) {
         val v = WorkDays.compute(cfg, state, now)
         val tf = face(cfg.font)
         if (v == null) { fitCentered(c, "${cfg.title}：還沒設定日期", tf, 14 * scale, w, h, alpha = 0.7f); return }

@@ -34,6 +34,7 @@ import com.mollydrop.app.data.Store
 import com.mollydrop.app.ui.MainActivity
 import com.mollydrop.app.ui.ThemeRevealHost
 import com.mollydrop.app.ui.lockItemHint
+import com.mollydrop.app.ui.allLockPicks
 
 /** Opens when a MollyDrop widget is added: "這格放什麼？" — only the things ticked in the app. */
 class LockWidgetConfigure : ComponentActivity() {
@@ -47,7 +48,7 @@ class LockWidgetConfigure : ComponentActivity() {
         if (id == AppWidgetManager.INVALID_APPWIDGET_ID) { finish(); return }
 
         val state = Store.state.value
-        val picks = state.lockPicks.mapNotNull { p -> state.profile(p.profileId)?.let { prof -> Triple(p, prof, state.profiles.indexOfFirst { it.id == prof.id }) } }
+        val picks = state.allLockPicks().mapNotNull { p -> state.profile(p.profileId)?.let { prof -> Triple(p, prof, state.profiles.indexOfFirst { it.id == prof.id }) } }
         val current = LockWidget.pickFor(this, state, id)?.key
 
         setContent {
@@ -64,11 +65,11 @@ class LockWidgetConfigure : ComponentActivity() {
                         )
                         Column {
                             Text("這格放什麼？", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                            Text("只列出你在 app 勾了的（最多 3 樣）", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("全部屏保版面裡的東西都可以揀，之後長按小工具可以再改", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     if (picks.isEmpty()) {
-                        Text("還沒有勾任何東西。去 MollyDrop → 設定 → 鎖屏小工具勾一樣，這格就會自動顯示它。", fontSize = 14.sp)
+                        Text("屏保版面裡還沒有可以放的東西（時鐘以外）。先去 MollyDrop 的屏保 tab 放一樣。", fontSize = 14.sp)
                         Button(onClick = {
                             startActivity(Intent(this@LockWidgetConfigure, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                             finish()

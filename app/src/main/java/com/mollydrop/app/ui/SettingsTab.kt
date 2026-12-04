@@ -55,7 +55,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun SettingsTab(state: AppState, openLog: () -> Unit, openLockWidgets: () -> Unit) {
+fun SettingsTab(state: AppState, openLog: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var pickTime by remember { mutableStateOf(false) }
@@ -110,8 +110,6 @@ fun SettingsTab(state: AppState, openLog: () -> Unit, openLockWidgets: () -> Uni
                     Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                 }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            ClickRow("鎖屏小工具", "已勾 ${state.lockPicks.size}/3", openLockWidgets)
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             ClickRow("查看紀錄", "最近 50 筆", openLog)
         }

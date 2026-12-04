@@ -17,6 +17,7 @@ import com.mollydrop.app.data.LockPick
 import com.mollydrop.app.data.SaverItem
 import com.mollydrop.app.data.Store
 import com.mollydrop.app.ui.MainActivity
+import com.mollydrop.app.ui.allLockPicks
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -93,16 +94,16 @@ class LockWidget : AppWidgetProvider() {
             if (key == lastTrackKey) return
             lastTrackKey = key
             Store.init(context)
-            if (Store.state.value.lockPicks.any { it.item == SaverItem.MUSIC }) updateAll(context)
+            if (ids(context).isNotEmpty()) updateAll(context)
         }
 
         fun setPick(context: Context, id: Int, pick: LockPick) {
             prefs(context).edit().putString("pick_$id", pick.key).apply()
         }
 
-        /** The chosen pick if it's still ticked; otherwise the widgets share out the ticked ones in order. */
+        /** What the user chose when adding this widget; if that's gone (or never chosen), the next thing in line. */
         fun pickFor(context: Context, state: AppState, id: Int): LockPick? {
-            val picks = state.lockPicks.filter { p -> state.profiles.any { it.id == p.profileId } }
+            val picks = state.allLockPicks()
             if (picks.isEmpty()) return null
             val saved = prefs(context).getString("pick_$id", null)
             picks.firstOrNull { it.key == saved }?.let { return it }
@@ -140,7 +141,7 @@ class LockWidget : AppWidgetProvider() {
             val hPx = ((hDp - 16 - controlsDp) * scale).roundToInt().coerceAtLeast(30)
 
             val bmp = if (pick == null || profile == null) {
-                WidgetDraw.message(wPx, hPx, scale, "在 MollyDrop 的「鎖屏小工具」勾一樣")
+                WidgetDraw.message(wPx, hPx, scale, "屏保版面裡還沒有可以放的東西")
             } else {
                 val shown = state.showing(profile.id)
                 WidgetDraw.item(

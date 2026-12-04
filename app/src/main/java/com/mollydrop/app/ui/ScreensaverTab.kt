@@ -20,7 +20,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.mollydrop.app.core.NowPlaying
 import com.mollydrop.app.data.MusicCfg
 import com.mollydrop.app.data.MusicLook
-import com.mollydrop.app.data.LockPick
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material3.OutlinedTextField
@@ -193,7 +192,6 @@ fun ScreensaverTab(state: AppState, open: (String) -> Unit) {
                         }, { Text(it.label) })
                     }
                 }
-                if (item != SaverItem.CLOCK && item != SaverItem.NONE) LockToggle(state, item, open)
                 val small = sel.textOnly
                 when (item) {
                     SaverItem.CLOCK -> ClockPanel(state, small)
@@ -312,29 +310,6 @@ private fun MusicPanel(state: AppState, small: Boolean, open: (String) -> Unit) 
             SaverItem.STRESS -> StressPanel(state, small)
             else -> Unit
         }
-    }
-}
-
-/** 也放上鎖屏小工具: tick this profile's [item] for the lock screen (at most 3 in total). */
-@Composable
-private fun LockToggle(state: AppState, item: SaverItem, open: (String) -> Unit) {
-    val id = state.editId
-    val on = state.lockPicks.any { it.profileId == id && it.item == item }
-    val full = !on && state.lockPicks.size >= LockPick.MAX
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f))
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("也放上鎖屏小工具", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            Switch(checked = on, enabled = !full, onCheckedChange = { Store.update { it.toggleLock(id, item) } })
-        }
-        Text(
-            if (full) "已經勾滿 ${LockPick.MAX} 樣（全部屏保加起來），要先拿走一樣" else "已勾 ${state.lockPicks.size}/${LockPick.MAX} 樣 · 位置在鎖屏那邊拖",
-            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.clickable { open(Sub.LOCK_WIDGETS) },
-        )
     }
 }
 
