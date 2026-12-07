@@ -33,11 +33,6 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk "out/mollydrop-$VERSION-release.apk"
           cp app/build/outputs/apk/debug/app-debug.apk "out/mollydrop-$VERSION-debug.apk"
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: mollydrop-${{ steps.names.outputs.version }}
-          path: out/*.apk
-
       # One release per build, so every version stays downloadable from the phone.
       - name: Publish release
         env:
