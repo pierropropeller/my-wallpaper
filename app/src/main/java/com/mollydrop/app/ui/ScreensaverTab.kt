@@ -269,7 +269,7 @@ private fun MusicPanel(state: AppState, small: Boolean, open: (String) -> Unit) 
     }
     if (!small && m.look == MusicLook.CARD) {
         SwitchRow("顯示封面", checked = m.showArt) { v -> upd { it.copy(showArt = v) } }
-        SwitchRow("播放按鈕", "上一首／暫停／下一首，放正中才有", m.controls) { v -> upd { it.copy(controls = v) } }
+        SwitchRow("播放按鈕", "上一首／暫停／下一首，正中、上方、下方都有", m.controls) { v -> upd { it.copy(controls = v) } }
     }
     LabeledRow("文字大小") {
         Segmented(TextSize.entries.toList(), m.size, { it.label }, { v -> upd { it.copy(size = v) } }, Modifier.width(180.dp))

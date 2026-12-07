@@ -653,12 +653,12 @@ private fun MusicView(t: Track, cfg: MusicCfg, small: Boolean, center: Boolean, 
             if (t.artist.isNotBlank()) {
                 Text(t.artist, style = shadowed((13 * k * scale).sp, fam), color = Color.White.copy(alpha = 0.72f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (center && cfg.controls) {
-                val icon = 20.dp * k * scale
+            if (cfg.controls) {
+                val icon = (if (center) 20.dp else 15.dp) * k * scale
                 Row(
-                    Modifier.padding(top = 6.dp * scale),
+                    Modifier.padding(top = (if (center) 6 else 3).dp * scale),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(22.dp * scale),
+                    horizontalArrangement = Arrangement.spacedBy((if (center) 22 else 16).dp * scale),
                 ) {
                     Icon(Icons.Filled.SkipPrevious, "上一首", tint = Color.White, modifier = Modifier.size(icon).clickable { NowPlaying.previous() })
                     Box(
