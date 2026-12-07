@@ -5,6 +5,8 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import androidx.core.graphics.PathParser
 import com.caverock.androidsvg.SVG
@@ -33,18 +35,90 @@ enum class IconBg(val label: String, val bg: Int, val fg: Int) {
 }
 
 object ShortcutIcon {
-    /** Recolours an uploaded SVG's strokes and fills (not "none") to [color], so it follows the background. */
-    fun recolor(svg: String, color: Int): String {
-        val hex = "#%06X".format(color and 0xFFFFFF)
-        var s = svg.replace("currentColor", hex)
-        s = Regex("""(stroke|fill)\s*=\s*"(?!none)[^"]*"""").replace(s) { "${it.groupValues[1]}=\"$hex\"" }
-        s = Regex("""(stroke|fill)\s*:\s*(?!none)[^;"]+""").replace(s) { "${it.groupValues[1]}:$hex" }
-        // Shapes with no fill attribute default to black: make the root default to our colour.
-        val root = Regex("""<svg\b[^>]*>""").find(s)
-        if (root != null && !Regex("""\sfill\s*=""").containsMatchIn(root.value)) {
-            s = s.replaceRange(root.range, root.value.replaceFirst("<svg", "<svg fill=\"$hex\""))
+    /** An uploaded SVG split for drawing: [ink] in one colour, [holes] = shapes to punch out of it. */
+    class Prepared(val ink: String, val holes: String?)
+
+    private val ATTR = Regex("""(?<![\w-])(stroke|fill)(\s*=\s*)"([^"]*)"""")
+    private val CSS = Regex("""(?<![\w-])(stroke|fill)(\s*:\s*)([^;"}<]+)""")
+    private val ROOT = Regex("""<svg\b[^>]*>""")
+    private val BARE_SHAPE = Regex("""<(path|circle|rect|ellipse|polygon|polyline)\b(?![^>]*\b(fill|class|style)\s*=)[^>]*>""")
+
+    private fun rgbOf(v: String): Int? {
+        val t = v.trim().lowercase()
+        if (t == "white") return 0xFFFFFF
+        if (t == "black") return 0
+        Regex("""^#([0-9a-f]{3})$""").find(t)?.let { val h = it.groupValues[1]; return "${h[0]}${h[0]}${h[1]}${h[1]}${h[2]}${h[2]}".toInt(16) }
+        Regex("""^#([0-9a-f]{6})([0-9a-f]{2})?$""").find(t)?.let { return it.groupValues[1].toInt(16) }
+        Regex("""^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)""").find(t)?.let {
+            val (r, g, b) = it.destructured; return (r.toInt() shl 16) or (g.toInt() shl 8) or b.toInt()
         }
-        return s
+        return null
+    }
+
+    private fun isLight(rgb: Int): Boolean {
+        val r = rgb shr 16 and 0xFF; val g = rgb shr 8 and 0xFF; val b = rgb and 0xFF
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.9 * 255
+    }
+
+    private fun invisible(v: String) = v.trim().lowercase().let { it == "none" || it == "transparent" || it.startsWith("url(") }
+
+    /**
+     * Turns an uploaded SVG into one-colour ink plus a "holes" layer:
+     * - CSS custom properties (`var(--fg)`) are resolved, since the renderer can't read them.
+     * - `<mask>` contents are left alone, so a real cutout mask keeps working.
+     * - Shapes painted white / near-white (or with a `--bg` variable) next to darker shapes
+     *   are the icon's "background bits" (eyes, gaps): they get punched out, so the tile shows through.
+     */
+    fun prepare(svg: String, color: Int): Prepared {
+        val hex = "#%06X".format(color and 0xFFFFFF)
+        var s = svg.replace(Regex("""/\*.*?\*/""", RegexOption.DOT_MATCHES_ALL), "")
+
+        val vars = LinkedHashMap<String, String>()
+        Regex("""(--[\w-]+)\s*:\s*([^;"}]+)""").findAll(s).forEach { vars.putIfAbsent(it.groupValues[1], it.groupValues[2].trim()) }
+        val bgVals = vars.filterKeys { Regex("bg|background", RegexOption.IGNORE_CASE).containsMatchIn(it) }
+            .values.map { it.lowercase() }.toSet()
+        s = Regex("""var\(\s*(--[\w-]+)\s*(?:,\s*([^)]*))?\)""").replace(s) { m ->
+            vars[m.groupValues[1]] ?: m.groupValues[2].trim().ifEmpty { "currentColor" }
+        }
+        s = Regex("""--[\w-]+\s*:\s*[^;"}]+;?""").replace(s, "")
+        s = s.replace("currentColor", hex)
+
+        val masks = ArrayList<String>()
+        s = Regex("""<mask\b.*?</mask>""", RegexOption.DOT_MATCHES_ALL).replace(s) { m ->
+            masks += m.value; "\u0000MASK${masks.size - 1}\u0000"
+        }
+
+        val used = (ATTR.findAll(s) + CSS.findAll(s)).map { it.groupValues[3].trim() }.filterNot(::invisible).toList()
+        fun hole(v: String) = v.lowercase() in bgVals || rgbOf(v)?.let(::isLight) == true
+        val hasInk = used.any { !hole(it) } || BARE_SHAPE.containsMatchIn(s)
+        val anyHole = hasInk && used.any(::hole)
+
+        fun paint(holeLayer: Boolean): String {
+            fun map(v: String): String = when {
+                invisible(v) -> v
+                !holeLayer -> hex
+                anyHole && hole(v) -> "#000000"
+                else -> "none"
+            }
+            var out = ATTR.replace(s) { "${it.groupValues[1]}${it.groupValues[2]}\"${map(it.groupValues[3])}\"" }
+            out = CSS.replace(out) { "${it.groupValues[1]}${it.groupValues[2]}${map(it.groupValues[3])}" }
+            // Shapes with no fill default to black: make the root default to our colour (or nothing, for holes).
+            val root = ROOT.find(out)
+            if (root != null && !Regex("""\sfill\s*=""").containsMatchIn(root.value)) {
+                out = out.replaceRange(root.range, root.value.replaceFirst("<svg", "<svg fill=\"${if (holeLayer) "none" else hex}\""))
+            }
+            masks.forEachIndexed { i, m -> out = out.replace("\u0000MASK$i\u0000", m) }
+            return out
+        }
+        return Prepared(paint(false), if (anyHole) paint(true) else null)
+    }
+
+    private fun drawSvg(src: String, size: Int): Bitmap {
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val doc = SVG.getFromString(src)
+        doc.setDocumentWidth("100%"); doc.setDocumentHeight("100%")
+        doc.renderToCanvas(Canvas(bmp), RectF(0f, 0f, size.toFloat(), size.toFloat()))
+        return bmp
     }
 
     /**
@@ -63,11 +137,15 @@ object ShortcutIcon {
         val left = (size - glyph) / 2f
         if (svg != null) {
             runCatching {
-                val doc = SVG.getFromString(recolor(svg, bg.fg))
-                doc.setDocumentWidth("100%"); doc.setDocumentHeight("100%")
-                c.save(); c.translate(left, left)
-                doc.renderToCanvas(c, RectF(0f, 0f, glyph, glyph))
-                c.restore()
+                val prep = prepare(svg, bg.fg)
+                val g = glyph.toInt().coerceAtLeast(1)
+                val layer = drawSvg(prep.ink, g)
+                prep.holes?.let { h ->
+                    runCatching { drawSvg(h, g) }.getOrNull()?.let { holes ->
+                        Canvas(layer).drawBitmap(holes, 0f, 0f, Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT) })
+                    }
+                }
+                c.drawBitmap(layer, left, left, Paint(Paint.FILTER_BITMAP_FLAG))
             }
         } else if (icon != null) {
             val path = PathParser.createPathFromPathData(icon.d)
