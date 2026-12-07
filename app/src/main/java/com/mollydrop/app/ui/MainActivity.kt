@@ -38,6 +38,7 @@ object Sub {
     const val PREVIEW = "preview"
     const val LOG = "log"
     const val PROFILES = "profiles"
+    const val SHORTCUT = "shortcut"
     fun rule(id: String) = "rule:$id"
 }
 
@@ -80,6 +81,7 @@ private fun App() {
         sub == Sub.COUNTDOWNS -> CountdownEditor(state, onDone = close)
         sub == Sub.PREVIEW -> PreviewScreen(state, onDone = close)
         sub == Sub.LOG -> LogScreen(onDone = close)
+        sub == Sub.SHORTCUT -> com.mollydrop.app.shortcut.ShortcutScreen(onDone = close)
         sub == Sub.PROFILES -> ProfilesScreen(state, openRule = { sub = Sub.rule(it) }, onDone = close)
         sub.startsWith("rule:") -> RuleEditor(
             state, sub.removePrefix("rule:"),
@@ -103,7 +105,7 @@ private fun App() {
                         onEditSpecial = { id -> sub = Sub.special(id) },
                     )
                     1 -> ScreensaverTab(state, open = { sub = it })
-                    else -> SettingsTab(state, openLog = { sub = Sub.LOG })
+                    else -> SettingsTab(state, openLog = { sub = Sub.LOG }, openShortcut = { sub = Sub.SHORTCUT })
                 }
             }
         }

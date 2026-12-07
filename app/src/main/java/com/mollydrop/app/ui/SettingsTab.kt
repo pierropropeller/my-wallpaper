@@ -55,7 +55,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun SettingsTab(state: AppState, openLog: () -> Unit) {
+fun SettingsTab(state: AppState, openLog: () -> Unit, openShortcut: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var pickTime by remember { mutableStateOf(false) }
@@ -110,6 +110,8 @@ fun SettingsTab(state: AppState, openLog: () -> Unit) {
                     Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                 }
             }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            ClickRow("桌面捷徑", "做一個 ›", openShortcut)
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             ClickRow("查看紀錄", "最近 50 筆", openLog)
         }
