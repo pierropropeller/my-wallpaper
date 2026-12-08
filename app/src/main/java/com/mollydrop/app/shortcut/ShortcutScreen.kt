@@ -119,13 +119,10 @@ fun ShortcutScreen(onDone: () -> Unit) {
         val intent = if (linkMode) {
             val uri = runCatching { Uri.parse(url.trim()) }.getOrNull()
             if (uri == null || uri.scheme.isNullOrBlank()) { Toast.makeText(context, "先貼一個連結", Toast.LENGTH_SHORT).show(); return }
-            // CLEAR_TASK: if the app is already open, start it fresh with the link instead of
-            // just bringing its old screen forward (many apps ignore a link handed to a running task).
-            Intent(Intent.ACTION_VIEW, uri).apply {
-                if (pickOpener && opener != null) setPackage(opener)
-                addCategory(Intent.CATEGORY_BROWSABLE)
-                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
-            }
+            // Hop through our invisible LinkOpenActivity, which opens the link like Tasker does.
+            Intent(LinkOpenActivity.ACTION).setClass(context, LinkOpenActivity::class.java)
+                .putExtra(LinkOpenActivity.EXTRA_URL, uri.toString())
+                .apply { if (pickOpener && opener != null) putExtra(LinkOpenActivity.EXTRA_PKG, opener) }
         } else {
             val a = chosenApp ?: run { Toast.makeText(context, "先揀一個 app", Toast.LENGTH_SHORT).show(); return }
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(a.pkg, a.activity)

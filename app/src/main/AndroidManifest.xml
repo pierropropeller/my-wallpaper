@@ -45,6 +45,15 @@
             </intent-filter>
         </activity>
 
+        <!-- Link shortcuts hop through here (own empty task, never brings MollyDrop forward). -->
+        <activity
+            android:name=".shortcut.LinkOpenActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+
         <service
             android:name=".dream.MollyDream"
             android:exported="true"
