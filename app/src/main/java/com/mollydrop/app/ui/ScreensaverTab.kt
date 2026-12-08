@@ -26,7 +26,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import com.mollydrop.app.core.Fonts
-import com.mollydrop.app.data.BarMode
+import com.mollydrop.app.data.BarColor
+import com.mollydrop.app.core.BarTint
 import com.mollydrop.app.data.CountdownCfg
 import com.mollydrop.app.data.SaverCfg
 import com.mollydrop.app.data.SaverItem
@@ -412,9 +413,23 @@ private fun CountdownPanel(state: AppState, small: Boolean, open: (String) -> Un
     val now = rememberNow()
     val stats = remember(c, state, now) { runCatching { WorkDays.compute(c, state, now) }.getOrNull() }
     if (!small) {
-        Text("進度條", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Segmented(BarMode.entries.toList(), c.bar, { it.label }, { v -> upd { it.copy(bar = v) } }, Modifier.fillMaxWidth())
-        if (c.bar == BarMode.MAX) Text("全年和本日哪個大就顯示哪個", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        LabeledRow("顯示全年") { Switch(c.showYear, { v -> upd { it.copy(showYear = v) } }) }
+        Text("顏色", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BarColor.entries.forEach { bc -> FilterChip(c.barColor == bc, { upd { it.copy(barColor = bc) } }, { Text(bc.label) }) }
+        }
+        if (c.barColor == BarColor.CUSTOM) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                BarTint.SWATCHES.forEach { sw ->
+                    val on = c.customColor == sw
+                    Box(
+                        Modifier.size(30.dp).clip(RoundedCornerShape(50)).background(Color(sw))
+                            .border(if (on) 3.dp else 1.dp, if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(50))
+                            .clickable { upd { it.copy(customColor = sw) } },
+                    )
+                }
+            }
+        }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("寬度", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Slider(

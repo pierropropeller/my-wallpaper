@@ -12,7 +12,6 @@ import android.widget.RemoteViews
 import com.mollydrop.app.R
 import com.mollydrop.app.core.NowPlaying
 import com.mollydrop.app.data.AppState
-import com.mollydrop.app.data.BarMode
 import com.mollydrop.app.data.LockPick
 import com.mollydrop.app.data.SaverItem
 import com.mollydrop.app.data.Store
@@ -147,7 +146,7 @@ class LockWidget : AppWidgetProvider() {
                 WidgetDraw.item(
                     context, shown, pick.item, wPx, hPx, scale,
                     mood = p.getInt("mood_$id", 0),
-                    showDay = if (shown.countdown.bar == BarMode.TOGGLE) p.getBoolean("day_$id", false) else null,
+                    showDay = null,
                     track = track,
                 )
             }

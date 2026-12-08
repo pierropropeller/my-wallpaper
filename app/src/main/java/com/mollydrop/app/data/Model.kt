@@ -140,6 +140,10 @@ data class StressCfg(
 @Serializable
 enum class BarMode(val label: String) { YEAR("全年"), DAY("本日"), MAX("取大的"), TOGGLE("點擊切換") }
 
+/** Countdown bar colour. AUTO = pure white on a black screensaver, else a light tone taken from the wallpaper. */
+@Serializable
+enum class BarColor(val label: String) { AUTO("跟牆紙"), PINK("粉紅"), CUSTOM("自選") }
+
 /** Where the charging screensaver gets its background from. */
 @Serializable
 enum class SaverBg(val label: String) {
@@ -281,7 +285,12 @@ data class CountdownCfg(
     val texts: List<WorkText> = listOf(WorkText.PERCENT, WorkText.WORKED, WorkText.LEFT),
     val style: CountdownStyle = CountdownStyle.PROGRESS,
     val font: FontChoice = FontChoice.DEFAULT,
+    /** Old single-bar mode, kept only so saved settings still load. */
     val bar: BarMode = BarMode.YEAR,
+    /** Draw the 全年 layer (behind 本日) and its texts. Off, or no contract dates → only 本日. */
+    val showYear: Boolean = true,
+    val barColor: BarColor = BarColor.AUTO,
+    val customColor: Long = 0xFFFFD27A,
     /** 0.4..1 of the screen width. */
     val barWidth: Float = 1f,
     /** Daily progress runs from this minute of the day to [dayEndMin]. */

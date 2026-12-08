@@ -19,7 +19,7 @@ import com.mollydrop.app.core.DateText
 import com.mollydrop.app.core.Track
 import com.mollydrop.app.core.WorkDays
 import com.mollydrop.app.data.AppState
-import com.mollydrop.app.data.BarMode
+import com.mollydrop.app.core.BarTint
 import com.mollydrop.app.data.CountdownCfg
 import com.mollydrop.app.data.FontChoice
 import com.mollydrop.app.data.QuoteMode
@@ -128,17 +128,13 @@ object WidgetDraw {
         try { drawCountdown(c, cfg, state, now, w, h, scale, showDay) } finally { c.restore() }
     }
 
-    private fun drawCountdown(c: Canvas, cfg: CountdownCfg, state: AppState, now: LocalDateTime, w: Int, h: Int, scale: Float, showDay: Boolean?) {
-        val v = WorkDays.compute(cfg, state, now)
+    private fun drawCountdown(c: Canvas, cfg: CountdownCfg, state: AppState, now: LocalDateTime, w: Int, h: Int, scale: Float, @Suppress("UNUSED_PARAMETER") showDay: Boolean?) {
+        // Same look as the screensaver: one bar, 全年 faint behind, 本日 solid in front.
+        val v = WorkDays.compute(cfg, state, now)?.takeIf { cfg.showYear }
         val tf = face(cfg.font)
-        if (v == null) { fitCentered(c, "${cfg.title}：還沒設定日期", tf, 14 * scale, w, h, alpha = 0.7f); return }
         val day = dayFraction(cfg, now)
-        val f = when (cfg.bar) {
-            BarMode.YEAR -> v.fraction
-            BarMode.DAY -> day
-            BarMode.MAX -> max(day, v.fraction)
-            BarMode.TOGGLE -> if (showDay == true) day else v.fraction
-        }
+        // Lock screen has no screensaver background to sample: 跟牆紙 = white here.
+        val tint = BarTint.resolve(cfg, null)
         val k = cfg.textSize.k
         val big = paint(17 * k * scale, tf)
         val small = paint(13 * k * scale, tf, 0.8f)
@@ -146,29 +142,51 @@ object WidgetDraw {
         val gap = 7 * scale
         val lineH = big.fontSpacing
         val smallH = small.fontSpacing
-        val hasBottom = WorkText.WORKED in cfg.texts || WorkText.LEFT in cfg.texts
+        val hasBottom = v == null || WorkText.WORKED in cfg.texts || WorkText.LEFT in cfg.texts
         val total = lineH + gap + barH + if (hasBottom) gap + smallH else 0f
         var y = max(0f, (h - total) / 2f)
-        // title …… percent
         c.drawText(cfg.title, 0f, y - big.ascent(), big)
         if (WorkText.PERCENT in cfg.texts) {
-            val pct = "${(f * 100).roundToInt()}%"
             val pb = paint(17 * k * scale, tf, bold = true)
-            c.drawText(pct, w - pb.measureText(pct), y - pb.ascent(), pb)
+            val dayT = "${(day * 100).roundToInt()}%"
+            val yearT = v?.let { "/${(it.fraction * 100).roundToInt()}%" } ?: ""
+            var x = w - pb.measureText(dayT + yearT)
+            pb.color = tint
+            c.drawText(dayT, x, y - pb.ascent(), pb)
+            x += pb.measureText(dayT)
+            if (yearT.isNotEmpty()) {
+                pb.color = Color.argb(153, Color.red(tint), Color.green(tint), Color.blue(tint))
+                c.drawText(yearT, x, y - pb.ascent(), pb)
+            }
         }
         y += lineH + gap
-        val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(51, 255, 255, 255) }
-        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = PINK }
-        c.drawRoundRect(RectF(0f, y, w.toFloat(), y + barH), barH / 2, barH / 2, track)
-        c.drawRoundRect(RectF(0f, y, w * f.coerceIn(0f, 1f), y + barH), barH / 2, barH / 2, fill)
+        fun layer(alpha: Int, f: Float) {
+            if (f <= 0f) return
+            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(alpha, Color.red(tint), Color.green(tint), Color.blue(tint)) }
+            c.drawRoundRect(RectF(0f, y, w * f.coerceIn(0f, 1f), y + barH), barH / 2, barH / 2, p)
+        }
+        layer(46, 1f)
+        if (v != null) layer(115, v.fraction)
+        layer(255, day)
         y += barH + gap
-        if (hasBottom) {
+        if (v == null) {
+            val t = dayLeft(cfg, now)
+            c.drawText(t, (w - small.measureText(t)) / 2f, y - small.ascent(), small)
+        } else if (hasBottom) {
             if (WorkText.WORKED in cfg.texts) c.drawText(WorkDays.text(WorkText.WORKED, v), 0f, y - small.ascent(), small)
             if (WorkText.LEFT in cfg.texts) {
                 val t = WorkDays.text(WorkText.LEFT, v)
                 c.drawText(t, w - small.measureText(t), y - small.ascent(), small)
             }
         }
+    }
+
+    private fun dayLeft(c: CountdownCfg, now: LocalDateTime): String {
+        val m = now.hour * 60 + now.minute
+        if (m < c.dayStartMin) return "還沒開始"
+        val left = c.dayEndMin - m
+        if (left <= 0) return "收工啦"
+        return if (left >= 60) "還有 ${left / 60} 小時${if (left % 60 > 0) " ${left % 60} 分" else ""}" else "還有 $left 分"
     }
 
     private fun stress(c: Canvas, state: AppState, mood: Int, w: Int, h: Int, scale: Float) {

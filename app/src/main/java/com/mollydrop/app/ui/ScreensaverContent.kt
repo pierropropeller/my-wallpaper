@@ -1,5 +1,14 @@
 package com.mollydrop.app.ui
 
+import com.mollydrop.app.core.BarTint
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -99,7 +108,6 @@ import com.mollydrop.app.core.Today
 import com.mollydrop.app.core.WorkDays
 import com.mollydrop.app.core.WorkStats
 import com.mollydrop.app.data.AppState
-import com.mollydrop.app.data.BarMode
 import com.mollydrop.app.data.CountdownCfg
 import com.mollydrop.app.data.FitMode
 import com.mollydrop.app.data.QuoteMode
@@ -124,6 +132,9 @@ class SaverEditor(
 )
 
 private val pink = Color(0xFFF2B8CB)
+
+/** Countdown bar colour for this screensaver (from the wallpaper, or the chosen colour). */
+private val LocalBarTint = compositionLocalOf { Color.White }
 
 /**
  * The charging screensaver: five slots (頂部 / 上方 / 正中 / 下方 / 底部) stacked down the screen.
@@ -172,6 +183,11 @@ fun ScreensaverContent(
         val shift: Dp by animateDpAsState(if (burn) (((now.minute * 7) % 17) - 8).dp * scale else 0.dp, tween(20_000, easing = LinearEasing), label = "bx")
         val shiftY: Dp by animateDpAsState(if (burn) (((now.minute * 11) % 13) - 6).dp * scale else 0.dp, tween(20_000, easing = LinearEasing), label = "by")
 
+        val bgPath = bg?.path
+        val tint by produceState(Color.White, bgPath, state.countdown.barColor, state.countdown.customColor) {
+            value = Color(withContext(Dispatchers.IO) { BarTint.resolve(state.countdown, bgPath) })
+        }
+
         val countdown = remember(state.countdown, state.hkHolidays, now.toLocalDate(), now.hour) {
             runCatching { WorkDays.compute(state.countdown, state, now) }.getOrNull()
         }
@@ -193,7 +209,9 @@ fun ScreensaverContent(
                 Slot.entries.forEach { slot ->
                     val item = layout.at(slot)
                     val content: @Composable () -> Unit = {
-                        SlotItem(item, slot, state, now, countdown, scale, landscape)
+                        CompositionLocalProvider(LocalBarTint provides tint) {
+                            SlotItem(item, slot, state, now, countdown, scale, landscape)
+                        }
                     }
                     if (editor == null) {
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { content() }
@@ -341,7 +359,7 @@ private fun SlotItem(
                 )
             }
         }
-        SaverItem.COUNTDOWN -> if (countdown != null) Countdown(countdown, state, now, scale, small)
+        SaverItem.COUNTDOWN -> Countdown(countdown, state, now, scale, small)
         SaverItem.STRESS -> StressButton(state.saver.stress, small, slot == Slot.CENTER, scale)
         SaverItem.MUSIC -> {
             val track = rememberTrack()
@@ -420,27 +438,46 @@ private fun dayFraction(c: CountdownCfg, now: LocalDateTime): Float {
     return ((m - c.dayStartMin) / span).coerceIn(0f, 1f)
 }
 
+/** "還有 4 小時 20 分" until the end of today's hours. */
+private fun dayLeftText(c: CountdownCfg, now: LocalDateTime): String {
+    val m = now.hour * 60 + now.minute
+    if (m < c.dayStartMin) return "還沒開始"
+    val left = c.dayEndMin - m
+    if (left <= 0) return "收工啦"
+    return if (left >= 60) "還有 ${left / 60} 小時${if (left % 60 > 0) " ${left % 60} 分" else ""}" else "還有 $left 分"
+}
+
+/**
+ * One bar, two layers: 全年 (faint) behind, 本日 (solid) in front. Percent reads "今日/全年".
+ * Without contract dates, or with 顯示全年 off, only 本日 is shown.
+ */
 @Composable
-private fun Countdown(v: WorkStats, state: AppState, now: LocalDateTime, scale: Float, small: Boolean) {
+private fun Countdown(stats: WorkStats?, state: AppState, now: LocalDateTime, scale: Float, small: Boolean) {
     val c = state.countdown
     val f = Fonts.family(c.font)
     val tk = c.textSize.k
-    // 點擊切換: tapping only swaps the percentage (and the bar) between 全年 and 本日.
-    var showDay by remember(c.bar) { mutableStateOf(c.bar == BarMode.DAY) }
-    // 取大的: whichever of 全年 / 本日 is further along.
-    val fraction = if (c.bar == BarMode.MAX) max(dayFraction(c, now), v.fraction) else if (showDay) dayFraction(c, now) else v.fraction
-    val percent = "${(fraction * 100).roundToInt()}%"
+    val tint = LocalBarTint.current
+    val v = stats?.takeIf { c.showYear }
+    val day = dayFraction(c, now)
+    val dayPct = "${(day * 100).roundToInt()}%"
+    val yearPct = v?.let { "/${(it.fraction * 100).roundToInt()}%" }
     val chosen = c.texts
-    val tap = if (c.bar == BarMode.TOGGLE) Modifier.pointerInput(Unit) { detectTapGestures { showDay = !showDay } } else Modifier
+    val pctText = buildAnnotatedString {
+        withStyle(SpanStyle(color = tint)) { append(dayPct) }
+        if (yearPct != null) withStyle(SpanStyle(color = tint.copy(alpha = 0.6f))) { append(yearPct) }
+    }
 
     if (small) {
-        val parts = chosen.sortedBy { it.ordinal }.map { if (it == WorkText.PERCENT) percent else WorkDays.text(it, v) }
+        val rest = if (v != null) chosen.sortedBy { it.ordinal }.filter { it != WorkText.PERCENT }.map { WorkDays.text(it, v) } else listOf(dayLeftText(c, now))
         Text(
-            (listOf(c.title) + parts).joinToString(" · "),
+            buildAnnotatedString {
+                append(c.title)
+                if (WorkText.PERCENT in chosen) { append(" · "); append(pctText) }
+                rest.forEach { append(" · "); append(it) }
+            },
             style = shadowed((17 * tk * scale).sp, f),
             color = Color.White.copy(alpha = 0.92f),
             maxLines = 1,
-            modifier = tap,
         )
         return
     }
@@ -448,24 +485,28 @@ private fun Countdown(v: WorkStats, state: AppState, now: LocalDateTime, scale: 
         Modifier
             .fillMaxWidth(c.barWidth.coerceIn(0.4f, 1f))
             .widthIn(max = 520.dp * scale)
-            .padding(horizontal = 24.dp * scale)
-            .then(tap),
+            .padding(horizontal = 24.dp * scale),
         verticalArrangement = Arrangement.spacedBy(6.dp * scale),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(c.title, style = shadowed((17 * tk * scale).sp, f))
             Spacer(Modifier.width(16.dp * scale))
-            if (WorkText.PERCENT in chosen) Text(percent, style = shadowed((17 * tk * scale).sp, f, FontWeight.SemiBold))
+            if (WorkText.PERCENT in chosen) Text(pctText, style = shadowed((17 * tk * scale).sp, f, FontWeight.SemiBold))
         }
-        Box(Modifier.fillMaxWidth().height(6.dp * scale).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.2f))) {
-            Box(Modifier.fillMaxWidth(fraction).height(6.dp * scale).background(pink))
+        Box(Modifier.fillMaxWidth().height(6.dp * scale).clip(RoundedCornerShape(50)).background(tint.copy(alpha = 0.18f))) {
+            if (v != null) Box(Modifier.fillMaxWidth(v.fraction).height(6.dp * scale).clip(RoundedCornerShape(50)).background(tint.copy(alpha = 0.45f)))
+            Box(Modifier.fillMaxWidth(day).height(6.dp * scale).clip(RoundedCornerShape(50)).background(tint))
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(if (WorkText.WORKED in chosen) WorkDays.text(WorkText.WORKED, v) else "", style = shadowed((14 * tk * scale).sp, f), color = Color.White.copy(alpha = 0.8f))
-            Text(if (WorkText.LEFT in chosen) WorkDays.text(WorkText.LEFT, v) else "", style = shadowed((14 * tk * scale).sp, f), color = Color.White.copy(alpha = 0.8f))
-        }
-        if (WorkText.CALENDAR in chosen) {
-            Text(WorkDays.text(WorkText.CALENDAR, v), style = shadowed((14 * tk * scale).sp, f), color = Color.White.copy(alpha = 0.7f), modifier = Modifier.align(Alignment.CenterHorizontally))
+        if (v != null) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(if (WorkText.WORKED in chosen) WorkDays.text(WorkText.WORKED, v) else "", style = shadowed((14 * tk * scale).sp, f), color = Color.White.copy(alpha = 0.8f))
+                Text(if (WorkText.LEFT in chosen) WorkDays.text(WorkText.LEFT, v) else "", style = shadowed((14 * tk * scale).sp, f), color = Color.White.copy(alpha = 0.8f))
+            }
+            if (WorkText.CALENDAR in chosen) {
+                Text(WorkDays.text(WorkText.CALENDAR, v), style = shadowed((14 * tk * scale).sp, f), color = Color.White.copy(alpha = 0.7f), modifier = Modifier.align(Alignment.CenterHorizontally))
+            }
+        } else {
+            Text(dayLeftText(c, now), style = shadowed((14 * tk * scale).sp, f), color = Color.White.copy(alpha = 0.8f), modifier = Modifier.align(Alignment.CenterHorizontally))
         }
     }
 }
