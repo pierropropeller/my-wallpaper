@@ -1,10 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Two stacked wallpaper cards, the front one with a moon and hills. Fits a 38×48dp keyline,
+     nudged 2dp right / 1dp up for optical balance (mockup 7a). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <!-- a drop shape -->
-    <path android:fillColor="#FFFFFF"
-        android:pathData="M54,28 C54,28 36,50 36,62 A18,18 0 0,0 72,62 C72,50 54,28 54,28 Z" />
-    <path android:fillColor="#F6E3EA"
-        android:pathData="M46,62 A8,8 0 0,0 54,70 L54,74 A12,12 0 0,1 42,62 Z" />
+    <group android:translateX="56" android:translateY="53" android:scaleX="0.896" android:scaleY="0.896">
+        <group android:translateX="-55.3" android:translateY="-54">
+            <group android:rotation="12" android:pivotX="56" android:pivotY="54">
+                <path android:fillColor="#F6E3EA" android:fillAlpha="0.55"
+                    android:pathData="M47,30h18a7,7 0 0 1 7,7v34a7,7 0 0 1 -7,7h-18a7,7 0 0 1 -7,-7v-34a7,7 0 0 1 7,-7z" />
+            </group>
+            <path android:fillColor="#FFFFFF"
+                android:pathData="M41,32h18a7,7 0 0 1 7,7v34a7,7 0 0 1 -7,7h-18a7,7 0 0 1 -7,-7v-34a7,7 0 0 1 7,-7z" />
+            <path android:fillColor="#A8466B"
+                android:pathData="M54,46a7,7 0 1 1 -8.5,8.5A5.5,5.5 0 0 0 54,46z" />
+            <path android:fillColor="#F2B8CB"
+                android:pathData="M38,72l7,-7 5,5 4,-3 8,5v1H38z" />
+        </group>
+    </group>
 </vector>
