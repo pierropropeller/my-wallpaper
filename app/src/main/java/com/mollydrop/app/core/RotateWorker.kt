@@ -51,9 +51,12 @@ class RotateWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
         }
 
         /** Check right away (e.g. app opened, theme changed, schedule edited). */
-        fun kick(context: Context) {
+        fun kick(context: Context, delayMs: Long = 0) {
+            // REPLACE only swaps a check that hasn't started yet (a burst of kicks becomes one);
+            // a run already going finishes, and the applier's lock keeps runs from overlapping.
             WorkManager.getInstance(context).enqueueUniqueWork(
-                NOW, ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<RotateWorker>().build(),
+                NOW, ExistingWorkPolicy.REPLACE,
+                OneTimeWorkRequestBuilder<RotateWorker>().setInitialDelay(delayMs, TimeUnit.MILLISECONDS).build(),
             )
         }
 

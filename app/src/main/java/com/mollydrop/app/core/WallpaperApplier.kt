@@ -34,7 +34,13 @@ object WallpaperApplier {
         data class Failed(val reason: String) : Result
     }
 
-    fun applyIfNeeded(context: Context, force: Boolean = false): Result {
+    /** One apply at a time: overlapping runs used to set the same picture twice and confuse the "replaced" check. */
+    private val lock = Any()
+    private val restores = ArrayDeque<Long>()
+
+    fun applyIfNeeded(context: Context, force: Boolean = false): Result = synchronized(lock) { applyLocked(context, force) }
+
+    private fun applyLocked(context: Context, force: Boolean): Result {
         Store.init(context)
         Specials.purgeExpired(Today.effectiveDate(Store.state.value))
         val state = Store.state.value
@@ -57,17 +63,27 @@ object WallpaperApplier {
         val toLock = if (state.toggles.applyLock) lock else null
         val replaced = key == Store.lastAppliedKey && replacedBySomeoneElse(wm, toHome != null, toLock != null && toLock != toHome)
         if (!force && key == Store.lastAppliedKey && !replaced) return Result.Skipped
-        if (replaced) Store.log("壁紙被其他東西換走了，套回去")
+        if (replaced) {
+            // Don't fight forever with something that keeps changing it (e.g. a rotating collection).
+            val now = System.currentTimeMillis()
+            restores.removeAll { now - it > 60 * 60_000L }
+            if (restores.size >= 4) return Result.Skipped
+            restores += now
+            Store.log("壁紙被其他東西換走了，套回去")
+        }
 
         return try {
             val (sw, sh) = screenSize(context)
             if (toHome != null && toHome == toLock) {
-                val id = setOne(wm, toHome, sw, sh, WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK)
-                Store.lastHomeId = id
+                setOne(wm, toHome, sw, sh, WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK)
+                Store.lastHomeId = currentId(wm, WallpaperManager.FLAG_SYSTEM)
                 Store.lastLockId = -1
             } else {
-                Store.lastHomeId = toHome?.let { setOne(wm, it, sw, sh, WallpaperManager.FLAG_SYSTEM) } ?: -1
-                Store.lastLockId = toLock?.let { setOne(wm, it, sw, sh, WallpaperManager.FLAG_LOCK) } ?: -1
+                toHome?.let { setOne(wm, it, sw, sh, WallpaperManager.FLAG_SYSTEM) }
+                toLock?.let { setOne(wm, it, sw, sh, WallpaperManager.FLAG_LOCK) }
+                // Read back what the system actually shows now, rather than trusting the return values.
+                Store.lastHomeId = if (toHome != null) currentId(wm, WallpaperManager.FLAG_SYSTEM) else -1
+                Store.lastLockId = if (toLock != null) currentId(wm, WallpaperManager.FLAG_LOCK) else -1
             }
             Store.lastAppliedKey = key
             Store.lastAppliedAt = LocalDateTime.now().format(DateTimeFormatter.ofPattern("MM/dd HH:mm"))
@@ -79,6 +95,8 @@ object WallpaperApplier {
             Result.Failed(msg)
         }
     }
+
+    private fun currentId(wm: WallpaperManager, which: Int): Int = runCatching { wm.getWallpaperId(which) }.getOrDefault(-1)
 
     /** Returns the id the system gave the new wallpaper (0 if it didn't say). */
     private fun setOne(wm: WallpaperManager, spec: ImageSpec, sw: Int, sh: Int, which: Int): Int {
