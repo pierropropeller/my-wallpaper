@@ -27,6 +27,9 @@ class RotateWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
     override suspend fun doWork(): Result {
         val res = WallpaperApplier.applyIfNeeded(applicationContext)
         if (res is WallpaperApplier.Result.Failed) notifyFailure(applicationContext, res.reason)
+        // Look again a little later: around a light/dark switch the system sometimes swaps the
+        // lock screen back right after we set it. Stops by itself once nothing changes.
+        if (res is WallpaperApplier.Result.Applied && !inputData.getBoolean(VERIFY, false)) verify(applicationContext)
         // Quotes, countdown and the date move on: keep the lock-screen widgets fresh too.
         com.mollydrop.app.widget.LockWidget.updateAll(applicationContext)
         return Result.success()
@@ -35,6 +38,19 @@ class RotateWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
     companion object {
         private const val PERIODIC = "mollydrop-rotate"
         private const val NOW = "mollydrop-rotate-now"
+        private const val CHECK = "mollydrop-rotate-verify"
+        private const val VERIFY = "verify"
+
+        /** A second look 20 s after a change, on its own queue so it isn't swallowed by other kicks. */
+        private fun verify(context: Context) {
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                CHECK, ExistingWorkPolicy.REPLACE,
+                OneTimeWorkRequestBuilder<RotateWorker>()
+                    .setInitialDelay(20, TimeUnit.SECONDS)
+                    .setInputData(androidx.work.workDataOf(VERIFY to true))
+                    .build(),
+            )
+        }
 
         fun schedule(context: Context) {
             Store.init(context)

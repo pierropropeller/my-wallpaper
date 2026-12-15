@@ -61,7 +61,7 @@ object WallpaperApplier {
         val wm = WallpaperManager.getInstance(context)
         val toHome = if (state.toggles.applyHome) home else null
         val toLock = if (state.toggles.applyLock) lock else null
-        val replaced = key == Store.lastAppliedKey && replacedBySomeoneElse(wm, toHome != null, toLock != null && toLock != toHome)
+        val replaced = key == Store.lastAppliedKey && replacedBySomeoneElse(wm, toHome != null, toLock != null && toLock != toHome, toLock != null && toLock == toHome)
         if (!force && key == Store.lastAppliedKey && !replaced) return Result.Skipped
         if (replaced) {
             // Don't fight forever with something that keeps changing it (e.g. a rotating collection).
@@ -79,8 +79,10 @@ object WallpaperApplier {
                 Store.lastHomeId = currentId(wm, WallpaperManager.FLAG_SYSTEM)
                 Store.lastLockId = -1
             } else {
-                toHome?.let { setOne(wm, it, sw, sh, WallpaperManager.FLAG_SYSTEM) }
+                // Lock first: setting home alone while the lock screen still shares it makes the
+                // system copy the old picture over to the lock screen, which can race with us.
                 toLock?.let { setOne(wm, it, sw, sh, WallpaperManager.FLAG_LOCK) }
+                toHome?.let { setOne(wm, it, sw, sh, WallpaperManager.FLAG_SYSTEM) }
                 // Read back what the system actually shows now, rather than trusting the return values.
                 Store.lastHomeId = if (toHome != null) currentId(wm, WallpaperManager.FLAG_SYSTEM) else -1
                 Store.lastLockId = if (toLock != null) currentId(wm, WallpaperManager.FLAG_LOCK) else -1
@@ -110,11 +112,14 @@ object WallpaperApplier {
      * True when the wallpaper we set earlier is no longer the one showing (another app, a Pixel
      * auto-rotating collection, a system reset…). Only trusts ids we actually recorded.
      */
-    private fun replacedBySomeoneElse(wm: WallpaperManager, checkHome: Boolean, checkLockSeparately: Boolean): Boolean = try {
+    private fun replacedBySomeoneElse(wm: WallpaperManager, checkHome: Boolean, checkLockSeparately: Boolean, lockShared: Boolean): Boolean = try {
         val home = Store.lastHomeId
         val lock = Store.lastLockId
+        val nowLock = wm.getWallpaperId(WallpaperManager.FLAG_LOCK)
         (checkHome && home > 0 && wm.getWallpaperId(WallpaperManager.FLAG_SYSTEM) != home) ||
-            (checkLockSeparately && lock > 0 && wm.getWallpaperId(WallpaperManager.FLAG_LOCK) != lock)
+            (checkLockSeparately && lock > 0 && nowLock != lock) ||
+            // Home and lock share our picture: the lock screen getting its own wallpaper means someone replaced it.
+            (lockShared && home > 0 && nowLock > 0 && nowLock != home)
     } catch (_: Throwable) {
         false
     }

@@ -28,7 +28,7 @@ class MollyApp : Application() {
             object : BroadcastReceiver() {
                 override fun onReceive(c: Context, i: Intent) {
                     val now = Resources.getSystem().configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-                    if (now != night) { night = now; RotateWorker.kick(c, 3_000) }
+                    if (now != night) { night = now; RotateWorker.kick(c, 8_000) }
                 }
             },
             IntentFilter(Intent.ACTION_CONFIGURATION_CHANGED),
